@@ -23,8 +23,8 @@ extension AppKit.NSWindow {
 }
 #else
 import Foundation
-import WinCoreGraphics
-import WinCoreText
+@_exported import WinCoreGraphics
+@_exported import WinCoreText
 #if canImport(WinSDK)
 import WinSDK
 #endif
