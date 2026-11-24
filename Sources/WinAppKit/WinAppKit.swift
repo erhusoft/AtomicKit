@@ -22,6 +22,7 @@ extension AppKit.NSWindow {
     }
 }
 #else
+import Foundation
 import WinCoreGraphics
 import WinCoreText
 #if canImport(WinSDK)
@@ -31,6 +32,8 @@ import WinSDK
 public typealias NSRect = CGRect
 public typealias NSPoint = CGPoint
 public typealias NSSize = CGSize
+
+public typealias TimeInterval = Foundation.TimeInterval
 
 // MARK: - Event Types & Modifiers
 
@@ -238,6 +241,11 @@ open class NSView: NSResponder {
 
 // MARK: - Window & Win32 HWND Backing
 
+public enum TitleVisibility: Sendable {
+    case visible
+    case hidden
+}
+
 /// A window surface backed by an `HWND` in Win32 (`AppKit.NSWindow`).
 open class NSWindow: NSResponder {
     public var frame: NSRect
@@ -379,8 +387,9 @@ open class NSWindow: NSResponder {
     }
 
     #if canImport(WinSDK)
-    private static var isClassRegistered: Bool = false
+    @MainActor private static var isClassRegistered: Bool = false
 
+    @MainActor
     private static func registerWindowClassIfNeeded(hInstance: HINSTANCE?) {
         guard !isClassRegistered else { return }
         let className = "SAGCustomChromeWindowHostClass"
