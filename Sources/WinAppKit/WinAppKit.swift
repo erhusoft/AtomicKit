@@ -29,9 +29,9 @@ import WinCoreText
 import WinSDK
 #endif
 
-public typealias NSRect = CGRect
-public typealias NSPoint = CGPoint
-public typealias NSSize = CGSize
+public typealias NSRect = WinCoreGraphics.CGRect
+public typealias NSPoint = WinCoreGraphics.CGPoint
+public typealias NSSize = WinCoreGraphics.CGSize
 
 public typealias TimeInterval = Foundation.TimeInterval
 
@@ -587,6 +587,7 @@ public protocol NSApplicationDelegate: AnyObject {
 }
 
 /// The singleton application manager, running the Win32 message loop on Windows (`AppKit.NSApplication`).
+@MainActor
 public final class NSApplication {
     public static let shared = NSApplication()
     public weak var delegate: (any NSApplicationDelegate)?
@@ -617,6 +618,7 @@ public final class NSApplication {
     }
 }
 
+@MainActor
 public let NSApp = NSApplication.shared
 
 // MARK: - Screen

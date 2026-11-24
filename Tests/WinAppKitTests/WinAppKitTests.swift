@@ -2,7 +2,11 @@ import Testing
 import WinAppKit
 import WinCoreGraphics
 #if canImport(Darwin)
+#if canImport(CoreGraphics)
 import CoreGraphics
+#elseif canImport(WinCoreGraphics)
+import WinCoreGraphics
+#endif
 import AppKit
 #endif
 
