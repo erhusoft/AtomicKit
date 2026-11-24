@@ -340,15 +340,15 @@ open class NSWindow: NSResponder {
         #endif
     }
 
-    /// Evaluates the hit-test result for custom chrome arbitration.
-    open func hitTest(screenPoint: NSPoint) -> NSWindowHitTestResult {
+    /// Evaluates the hit-test result for custom chrome arbitration using window client coordinates.
+    open func hitTest(clientPoint: NSPoint) -> NSWindowHitTestResult {
         let resizeBorderWidth: Double = 8.0
         let titlebarHeight: Double = 38.0
 
-        let localX = screenPoint.x - frame.origin.x
-        let localY = screenPoint.y - frame.origin.y
+        let localX = clientPoint.x
+        let localY = clientPoint.y
 
-        // Check resize borders
+        // Check resize borders around client bounds
         let isLeft = localX < resizeBorderWidth
         let isRight = localX >= frame.size.width - resizeBorderWidth
         let isTop = localY < resizeBorderWidth
@@ -369,17 +369,23 @@ open class NSWindow: NSResponder {
             let btnBottom = 26.0
             if localY >= btnTop && localY <= btnBottom {
                 if localX >= 12.0 && localX <= 26.0 {
-                    return .closeButton
+                    return .client
                 } else if localX >= 32.0 && localX <= 46.0 {
-                    return .minButton
+                    return .client
                 } else if localX >= 52.0 && localX <= 66.0 {
-                    return .maxButton
+                    return .client
                 }
             }
             return .caption
         }
 
         return .client
+    }
+
+    /// Backwards-compatible overload taking screen coordinates.
+    open func hitTest(screenPoint: NSPoint) -> NSWindowHitTestResult {
+        let clientPoint = NSPoint(x: screenPoint.x - frame.origin.x, y: screenPoint.y - frame.origin.y)
+        return hitTest(clientPoint: clientPoint)
     }
 
     /// Dispatches an event into the view responder chain.
@@ -447,15 +453,21 @@ open class NSWindow: NSResponder {
 
         case UINT(WM_NCHITTEST):
             if window.styleMask.contains(.fullSizeContentView) {
-                let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
-                let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
-                let screenPoint = NSPoint(x: x, y: y)
-                let hit = window.hitTest(screenPoint: screenPoint)
+                let screenX = Int32(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+                let screenY = Int32(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+                #if canImport(WinSDK)
+                var pt = POINT(x: screenX, y: screenY)
+                ScreenToClient(hwnd, &pt)
+                let clientPoint = NSPoint(x: Double(pt.x), y: Double(pt.y))
+                #else
+                let clientPoint = NSPoint(x: Double(screenX) - window.frame.origin.x, y: Double(screenY) - window.frame.origin.y)
+                #endif
+                let hit = window.hitTest(clientPoint: clientPoint)
                 switch hit {
                 case .caption: return LRESULT(HTCAPTION)
-                case .closeButton: return LRESULT(HTCLOSE)
-                case .minButton: return LRESULT(HTMINBUTTON)
-                case .maxButton: return LRESULT(HTMAXBUTTON)
+                case .closeButton: return LRESULT(HTCLIENT)
+                case .minButton: return LRESULT(HTCLIENT)
+                case .maxButton: return LRESULT(HTCLIENT)
                 case .left: return LRESULT(HTLEFT)
                 case .right: return LRESULT(HTRIGHT)
                 case .top: return LRESULT(HTTOP)
