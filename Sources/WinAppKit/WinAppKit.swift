@@ -517,10 +517,14 @@ open class NSWindow: NSResponder {
                 height: Double(ps.rcPaint.bottom - ps.rcPaint.top)
             )
             // Direct2D BeginDraw cycle
-            window.renderTarget?.beginDraw()
-            window.contentView?.draw(dirtyRect)
-            // Direct2D EndDraw cycle & buffer presentation
-            _ = window.renderTarget?.endDraw()
+            if let rt = window.renderTarget {
+                rt.beginDraw()
+                // Clear background to white by default to avoid transparency/black rendering
+                rt.clear(color: CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0))
+                window.contentView?.draw(dirtyRect)
+                // Direct2D EndDraw cycle & buffer presentation
+                _ = rt.endDraw()
+            }
             EndPaint(hwnd, &ps)
             return 0
 
