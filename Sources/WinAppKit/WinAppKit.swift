@@ -172,6 +172,7 @@ public struct NSColor: Equatable, Hashable, Sendable {
 // MARK: - Responder & Event Handling Pipeline
 
 /// Base responder for handling user events (`AppKit.NSResponder`).
+@MainActor
 open class NSResponder {
     public var nextResponder: NSResponder?
 
@@ -433,6 +434,9 @@ open class NSWindow: NSResponder {
                 let hit = window.hitTest(screenPoint: screenPoint)
                 switch hit {
                 case .caption: return LRESULT(HTCAPTION)
+                case .closeButton: return LRESULT(HTCLOSE)
+                case .minButton: return LRESULT(HTMINBUTTON)
+                case .maxButton: return LRESULT(HTMAXBUTTON)
                 case .left: return LRESULT(HTLEFT)
                 case .right: return LRESULT(HTRIGHT)
                 case .top: return LRESULT(HTTOP)
@@ -535,18 +539,18 @@ open class NSWindow: NSResponder {
         let hInstance = GetModuleHandleW(nil)
         NSWindow.registerWindowClassIfNeeded(hInstance: hInstance)
         
-        var dwStyle: DWORD = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
+        var dwStyle: DWORD = DWORD(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME)
         if styleMask.contains(.miniaturizable) {
-            dwStyle |= WS_MINIMIZEBOX
+            dwStyle |= DWORD(WS_MINIMIZEBOX)
         }
         if styleMask.contains(.resizable) {
-            dwStyle |= WS_MAXIMIZEBOX
+            dwStyle |= DWORD(WS_MAXIMIZEBOX)
         }
 
         className.withCString(encodedAs: UTF16.self) { classPtr in
             title.withCString(encodedAs: UTF16.self) { titlePtr in
                 let hwnd = CreateWindowExW(
-                    WS_EX_APPWINDOW,
+                    DWORD(WS_EX_APPWINDOW),
                     classPtr,
                     titlePtr,
                     dwStyle,
