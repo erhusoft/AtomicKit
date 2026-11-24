@@ -502,6 +502,26 @@ open class NSWindow: NSResponder {
         let window = Unmanaged<NSWindow>.fromOpaque(UnsafeRawPointer(bitPattern: Int(ptr))!).takeUnretainedValue()
 
         switch uMsg {
+        #if canImport(WinSDK)
+        case UINT(WM_GETMINMAXINFO):
+            if window.styleMask.contains(.fullSizeContentView) {
+                let pMMI = UnsafeMutablePointer<MINMAXINFO>(bitPattern: Int(lParam))
+                if let pMMI {
+                    let hMonitor = MonitorFromWindow(hwnd, DWORD(MONITOR_DEFAULTTONEAREST))
+                    var mi = MONITORINFO()
+                    mi.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
+                    if GetMonitorInfoW(hMonitor, &mi) {
+                        pMMI.pointee.ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left
+                        pMMI.pointee.ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top
+                        pMMI.pointee.ptMaxSize.x = mi.rcWork.right - mi.rcWork.left
+                        pMMI.pointee.ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top
+                        return 0
+                    }
+                }
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+        #endif
+
         case UINT(WM_ERASEBKGND):
             // Returning 1 informs Windows that the background is completely handled by our Direct2D engine
             return 1
@@ -524,6 +544,12 @@ open class NSWindow: NSResponder {
                 #else
                 let clientPoint = NSPoint(x: Double(screenX) - window.frame.origin.x, y: Double(screenY) - window.frame.origin.y)
                 #endif
+
+                // Si el cursor está sobre la zona de los semáforos, SIEMPRE devolver HTCLIENT para que lleguen los clicks normales
+                if clientPoint.y <= 38.0 && clientPoint.x <= 72.0 {
+                    return LRESULT(HTCLIENT)
+                }
+
                 let hit = window.hitTest(clientPoint: clientPoint)
                 switch hit {
                 case .caption: return LRESULT(HTCAPTION)
@@ -542,6 +568,25 @@ open class NSWindow: NSResponder {
                 }
             }
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_NCLBUTTONDBLCLK):
+            if wParam == WPARAM(HTCAPTION) {
+                window.zoom(nil)
+                return 0
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_LBUTTONDBLCLK):
+            let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+            let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+            // Si el doble click es en la barra de título (pero fuera de los semáforos), alternar zoom/maximizar
+            if y <= 38.0 && x > 72.0 {
+                window.zoom(nil)
+                return 0
+            }
+            let event = NSEvent(type: .leftMouseDown, location: NSPoint(x: x, y: y))
+            window.sendEvent(event)
+            return 0
 
         case UINT(WM_LBUTTONDOWN):
             let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))

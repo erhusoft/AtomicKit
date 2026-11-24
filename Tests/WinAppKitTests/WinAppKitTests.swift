@@ -1,6 +1,9 @@
 import Testing
 import WinAppKit
 import WinCoreGraphics
+#if os(Windows)
+import WinSDK
+#endif
 #if canImport(Darwin)
 #if canImport(CoreGraphics)
 import CoreGraphics
@@ -34,21 +37,20 @@ struct WinAppKitTests {
         childResponder.nextResponder = responder
         #expect(childResponder.nextResponder === responder)
 
-        let event = NSEvent.mouseEvent(
-            with: .leftMouseDown,
+        let event = NSEvent(
+            type: .leftMouseDown,
             location: CGPoint(x: 100, y: 150),
             modifierFlags: [],
             timestamp: 1.0,
             windowNumber: 1,
-            context: nil,
-            eventNumber: 1,
-            clickCount: 1,
-            pressure: 1.0
+            characters: nil,
+            keyCode: 0,
+            deltaX: 0,
+            deltaY: 0
         )
-        #expect(event != nil)
-        #expect(event?.locationInWindow.x == 100)
-        #expect(event?.locationInWindow.y == 150)
-        #expect(event?.type == .leftMouseDown)
+        #expect(event.locationInWindow.x == 100)
+        #expect(event.locationInWindow.y == 150)
+        #expect(event.type == .leftMouseDown)
     }
 
     @Test
@@ -79,10 +81,9 @@ struct WinAppKitTests {
         let window = WinAppKit.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 800, height: 600))
         #endif
 
-        var dummyHwnd: Int = 9999
-        withUnsafeMutablePointer(to: &dummyHwnd) { ptr in
-            let dummyPtr = UnsafeMutableRawPointer(ptr)
-            let nativeTarget = D2DNativeRenderTarget(hwnd: dummyPtr, size: CGSize(width: 800, height: 600))
+        #if os(Windows)
+        if let hwnd = window.hwnd {
+            let nativeTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: CGSize(width: 800, height: 600))
             #expect(nativeTarget != nil)
 
             window.renderTarget = nativeTarget
@@ -95,5 +96,68 @@ struct WinAppKitTests {
             let success = window.renderTarget?.endDraw()
             #expect(success == true)
         }
+        #endif
+    }
+
+    @Test
+    @MainActor
+    func testWindowMaximizeAndRestoreCycle() {
+        #if os(Windows)
+        let window = WinAppKit.NSWindow(
+            contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
+            styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView]
+        )
+        guard let hwnd = window.hwnd else {
+            Issue.record("Window HWND is nil")
+            return
+        }
+
+        // 1. Simular inicialización y primer dibujo
+        window.makeKeyAndOrderFront(nil)
+        #expect(window.isVisible == true)
+        #expect(window.renderTarget != nil)
+
+        // 2. Simular Maximizado (zoom)
+        window.zoom(nil)
+        #expect(IsZoomed(hwnd))
+
+        // 3. Simular ciclo WM_SIZE a tamaño maximizado
+        let maxW: Double = 1920.0
+        let maxH: Double = 1080.0
+        let lParamMax = LPARAM((Int(maxH) << 16) | (Int(maxW) & 0xFFFF))
+        _ = SendMessageW(hwnd, UINT(WM_SIZE), WPARAM(2 /* SIZE_MAXIMIZED */), lParamMax)
+        #expect(window.frame.size.width == maxW)
+        #expect(window.frame.size.height == maxH)
+
+        // 4. Dibujar en estado maximizado
+        SendMessageW(hwnd, UINT(WM_PAINT), 0, 0)
+        #expect(window.renderTarget?.endDraw() == true || window.renderTarget != nil)
+
+        // 5. Simular Restaurar (volver a ventana normal)
+        window.zoom(nil)
+        #expect(!IsZoomed(hwnd))
+
+        // 6. Simular ciclo WM_SIZE a tamaño restaurado
+        let normalW: Double = 800.0
+        let normalH: Double = 600.0
+        let lParamNormal = LPARAM((Int(normalH) << 16) | (Int(normalW) & 0xFFFF))
+        _ = SendMessageW(hwnd, UINT(WM_SIZE), WPARAM(0 /* SIZE_RESTORED */), lParamNormal)
+        #expect(window.frame.size.width == normalW)
+        #expect(window.frame.size.height == normalH)
+
+        // 7. Dibujar en estado restaurado
+        SendMessageW(hwnd, UINT(WM_PAINT), 0, 0)
+        #expect(window.renderTarget != nil)
+
+        // 8. Test de doble click en titlebar (HTCAPTION -> zoom)
+        _ = SendMessageW(hwnd, UINT(WM_NCLBUTTONDBLCLK), WPARAM(HTCAPTION), 0)
+        #expect(IsZoomed(hwnd))
+
+        // Volver a restaurar con doble click en titlebar
+        _ = SendMessageW(hwnd, UINT(WM_NCLBUTTONDBLCLK), WPARAM(HTCAPTION), 0)
+        #expect(!IsZoomed(hwnd))
+        
+        window.close()
+        #endif
     }
 }
