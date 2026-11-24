@@ -462,6 +462,19 @@ open class NSWindow: NSResponder {
             window.sendEvent(event)
             return 0
 
+        case UINT(WM_PAINT):
+            var ps = PAINTSTRUCT()
+            let hdc = BeginPaint(hwnd, &ps)
+            let dirtyRect = NSRect(
+                x: Double(ps.rcPaint.left),
+                y: Double(ps.rcPaint.top),
+                width: Double(ps.rcPaint.right - ps.rcPaint.left),
+                height: Double(ps.rcPaint.bottom - ps.rcPaint.top)
+            )
+            window.contentView?.draw(dirtyRect)
+            EndPaint(hwnd, &ps)
+            return 0
+
         case UINT(WM_DESTROY):
             window.close()
             return 0
