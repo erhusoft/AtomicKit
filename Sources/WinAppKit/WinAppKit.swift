@@ -204,12 +204,19 @@ open class NSView: NSResponder {
         subviews.append(view)
         view.window = self.window
         view.nextResponder = self
+        view.viewDidMoveToWindow()
     }
 
     /// Converts a point from window coordinates to view local coordinates.
     open func convert(_ point: NSPoint, from view: NSView?) -> NSPoint {
         NSPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y)
     }
+
+    /// Informs the view that its window changed (`AppKit.NSView.viewDidMoveToWindow`).
+    open func viewDidMoveToWindow() {}
+
+    /// Informs the view that it was added to a superview (`AppKit.NSView.viewDidMoveToSuperview`).
+    open func viewDidMoveToSuperview() {}
 }
 
 // MARK: - Window & Win32 HWND Backing
@@ -225,11 +232,6 @@ open class NSWindow: NSResponder {
     public var titlebarAppearsTransparent: Bool = false
     public var titleVisibility: TitleVisibility = .visible
 
-    public enum TitleVisibility: Sendable {
-        case visible
-        case hidden
-    }
-
     #if canImport(WinSDK)
     public private(set) var hwnd: HWND?
     #endif
@@ -238,6 +240,7 @@ open class NSWindow: NSResponder {
         didSet {
             contentView?.window = self
             contentView?.nextResponder = self
+            contentView?.viewDidMoveToWindow()
         }
     }
 
@@ -251,6 +254,7 @@ open class NSWindow: NSResponder {
         self.styleMask = styleMask
         self.backingType = backing
         super.init()
+        NSApplication.shared.windows.append(self)
         #if canImport(WinSDK)
         createNativeWindow()
         #endif
@@ -367,25 +371,29 @@ open class NSWindow: NSResponder {
             dwStyle |= WS_MAXIMIZEBOX
         }
 
-        let hwnd = CreateWindowExW(
-            WS_EX_APPWINDOW,
-            className.wide,
-            title.wide,
-            dwStyle,
-            Int32(frame.origin.x),
-            Int32(frame.origin.y),
-            Int32(frame.size.width),
-            Int32(frame.size.height),
-            nil,
-            nil,
-            hInstance,
-            nil
-        )
-        self.hwnd = hwnd
+        className.withCString(encodedAs: UTF16.self) { classPtr in
+            title.withCString(encodedAs: UTF16.self) { titlePtr in
+                let hwnd = CreateWindowExW(
+                    WS_EX_APPWINDOW,
+                    classPtr,
+                    titlePtr,
+                    dwStyle,
+                    Int32(frame.origin.x),
+                    Int32(frame.origin.y),
+                    Int32(frame.size.width),
+                    Int32(frame.size.height),
+                    nil,
+                    nil,
+                    hInstance,
+                    nil
+                )
+                self.hwnd = hwnd
 
-        if styleMask.contains(.fullSizeContentView) {
-            var margins = MARGINS(cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0)
-            DwmExtendFrameIntoClientArea(hwnd, &margins)
+                if styleMask.contains(.fullSizeContentView) {
+                    var margins = MARGINS(cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0)
+                    DwmExtendFrameIntoClientArea(hwnd, &margins)
+                }
+            }
         }
     }
     #endif
@@ -403,6 +411,8 @@ public final class NSApplication {
     public static let shared = NSApplication()
     public weak var delegate: (any NSApplicationDelegate)?
     public private(set) var isRunning: Bool = false
+    public internal(set) var windows: [NSWindow] = []
+    public var keyWindow: NSWindow? { windows.first(where: { $0.isVisible }) }
 
     private init() {}
 
