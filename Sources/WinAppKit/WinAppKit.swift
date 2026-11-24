@@ -365,6 +365,7 @@ open class NSWindow: NSResponder {
         self.orderOut(nil)
         #if canImport(WinSDK)
         if let hwnd {
+            self.hwnd = nil
             DestroyWindow(hwnd)
         }
         #endif
@@ -378,20 +379,33 @@ open class NSWindow: NSResponder {
         let localX = clientPoint.x
         let localY = clientPoint.y
 
-        // Check resize borders around client bounds
-        let isLeft = localX < resizeBorderWidth
-        let isRight = localX >= frame.size.width - resizeBorderWidth
-        let isTop = localY < resizeBorderWidth
-        let isBottom = localY >= frame.size.height - resizeBorderWidth
+        let isMaximized: Bool
+        #if canImport(WinSDK)
+        if let hwnd {
+            isMaximized = IsZoomed(hwnd)
+        } else {
+            isMaximized = false
+        }
+        #else
+        isMaximized = false
+        #endif
 
-        if isTop && isLeft { return .topLeft }
-        if isTop && isRight { return .topRight }
-        if isBottom && isLeft { return .bottomLeft }
-        if isBottom && isRight { return .bottomRight }
-        if isLeft { return .left }
-        if isRight { return .right }
-        if isTop { return .top }
-        if isBottom { return .bottom }
+        if !isMaximized {
+            // Check resize borders around client bounds only when not maximized
+            let isLeft = localX < resizeBorderWidth
+            let isRight = localX >= frame.size.width - resizeBorderWidth
+            let isTop = localY < resizeBorderWidth
+            let isBottom = localY >= frame.size.height - resizeBorderWidth
+
+            if isTop && isLeft { return .topLeft }
+            if isTop && isRight { return .topRight }
+            if isBottom && isLeft { return .bottomLeft }
+            if isBottom && isRight { return .bottomRight }
+            if isLeft { return .left }
+            if isRight { return .right }
+            if isTop { return .top }
+            if isBottom { return .bottom }
+        }
 
         if localY <= titlebarHeight {
             // Check traffic light buttons (Close: 12..26, Min: 32..46, Zoom: 52..66; Y: 12..26)
@@ -687,9 +701,19 @@ open class NSWindow: NSResponder {
             EndPaint(hwnd, &ps)
             return 0
 
+        case UINT(WM_CLOSE):
+            window.close()
+            return 0
+
         case UINT(WM_DESTROY):
             window.renderTarget = nil
-            window.close()
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0)
+            #if canImport(WinSDK)
+            NSApplication.shared.windows.removeAll { $0 === window }
+            if NSApplication.shared.windows.isEmpty {
+                PostQuitMessage(0)
+            }
+            #endif
             return 0
 
         default:
