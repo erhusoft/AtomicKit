@@ -228,6 +228,20 @@ open class NSView: NSResponder {
         view.viewDidMoveToWindow()
     }
 
+    /// Marks the view as needing display, requesting a window redraw (`AppKit.NSView.needsDisplay`).
+    open var needsDisplay: Bool {
+        get { false }
+        set {
+            if newValue {
+                #if canImport(WinSDK)
+                if let hwnd = window?.hwnd {
+                    InvalidateRect(hwnd, nil, false)
+                }
+                #endif
+            }
+        }
+    }
+
     /// Converts a point from window coordinates to view local coordinates.
     open func convert(_ point: NSPoint, from view: NSView?) -> NSPoint {
         NSPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y)
@@ -544,11 +558,20 @@ open class NSWindow: NSResponder {
         case UINT(WM_SIZE):
             let newWidth = Double(lParam & 0xFFFF)
             let newHeight = Double((lParam >> 16) & 0xFFFF)
+            // If window is minimized (wParam == SIZE_MINIMIZED, or size is 0), do not resize render target to 0
+            if wParam == 1 /* SIZE_MINIMIZED */ || newWidth <= 0 || newHeight <= 0 {
+                return 0
+            }
             window.frame = NSRect(x: window.frame.origin.x, y: window.frame.origin.y, width: newWidth, height: newHeight)
             window.contentView?.frame = NSRect(x: 0, y: 0, width: newWidth, height: newHeight)
-            window.renderTarget?.resize(size: NSSize(width: newWidth, height: newHeight))
             #if canImport(WinSDK)
-            // Resize Direct2D render target buffer if active
+            if let rt = window.renderTarget {
+                rt.resize(size: NSSize(width: newWidth, height: newHeight))
+            } else {
+                window.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: NSSize(width: newWidth, height: newHeight))
+            }
+            #else
+            window.renderTarget?.resize(size: NSSize(width: newWidth, height: newHeight))
             #endif
             InvalidateRect(hwnd, nil, false)
             return 0
@@ -616,7 +639,16 @@ open class NSWindow: NSResponder {
                 }
 
                 // Direct2D EndDraw cycle & buffer presentation
-                _ = rt.endDraw()
+                let success = rt.endDraw()
+                #if canImport(WinSDK)
+                if !success {
+                    // Render target lost or failed, recreate on next frame
+                    let currentSize = NSSize(width: window.frame.size.width, height: window.frame.size.height)
+                    if currentSize.width > 0 && currentSize.height > 0 {
+                        window.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: currentSize)
+                    }
+                }
+                #endif
             }
             EndPaint(hwnd, &ps)
             return 0
