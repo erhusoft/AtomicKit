@@ -3,12 +3,6 @@ import Foundation
 @_exported import struct Foundation.NSRect
 @_exported import struct Foundation.NSPoint
 @_exported import struct Foundation.NSSize
-@_exported import class AppKit.NSApplication
-@_exported import class AppKit.NSWindow
-@_exported import class AppKit.NSView
-@_exported import class AppKit.NSEvent
-@_exported import class AppKit.NSColor
-@_exported import protocol AppKit.NSApplicationDelegate
 @_exported import AppKit
 #else
 import WinCoreGraphics
@@ -20,6 +14,79 @@ import WinSDK
 public typealias NSRect = CGRect
 public typealias NSPoint = CGPoint
 public typealias NSSize = CGSize
+
+// MARK: - Event Types & Modifiers
+
+/// The type of an event (`AppKit.NSEvent.EventType`).
+public enum NSEventType: UInt, Sendable {
+    case leftMouseDown = 1       // WM_LBUTTONDOWN
+    case leftMouseUp = 2         // WM_LBUTTONUP
+    case rightMouseDown = 3      // WM_RBUTTONDOWN
+    case rightMouseUp = 4        // WM_RBUTTONUP
+    case mouseMoved = 5          // WM_MOUSEMOVE
+    case leftMouseDragged = 6
+    case rightMouseDragged = 7
+    case mouseEntered = 8
+    case mouseExited = 9
+    case keyDown = 10            // WM_KEYDOWN
+    case keyUp = 11              // WM_KEYUP
+    case flagsChanged = 12
+    case scrollWheel = 22        // WM_MOUSEWHEEL
+    case otherMouseDown = 25
+    case otherMouseUp = 26
+    case otherMouseDragged = 27
+}
+
+/// Modifier keys pressed during an event (`AppKit.NSEvent.ModifierFlags`).
+public struct NSEventModifierFlags: OptionSet, Sendable {
+    public let rawValue: UInt
+
+    public init(rawValue: UInt) {
+        self.rawValue = rawValue
+    }
+
+    public static let capsLock = NSEventModifierFlags(rawValue: 1 << 16)
+    public static let shift = NSEventModifierFlags(rawValue: 1 << 17)
+    public static let control = NSEventModifierFlags(rawValue: 1 << 18)
+    public static let option = NSEventModifierFlags(rawValue: 1 << 19)
+    public static let command = NSEventModifierFlags(rawValue: 1 << 20)
+    public static let numericPad = NSEventModifierFlags(rawValue: 1 << 21)
+}
+
+/// An object that represents user input like mouse clicks, mouse movement, and keyboard strokes (`AppKit.NSEvent`).
+public final class NSEvent: @unchecked Sendable {
+    public let type: NSEventType
+    public let locationInWindow: NSPoint
+    public let modifierFlags: NSEventModifierFlags
+    public let timestamp: TimeInterval
+    public let windowNumber: Int
+    public let characters: String?
+    public let keyCode: UInt16
+    public let deltaX: Double
+    public let deltaY: Double
+
+    public init(
+        type: NSEventType,
+        location: NSPoint,
+        modifierFlags: NSEventModifierFlags = [],
+        timestamp: TimeInterval = 0,
+        windowNumber: Int = 0,
+        characters: String? = nil,
+        keyCode: UInt16 = 0,
+        deltaX: Double = 0,
+        deltaY: Double = 0
+    ) {
+        self.type = type
+        self.locationInWindow = location
+        self.modifierFlags = modifierFlags
+        self.timestamp = timestamp
+        self.windowNumber = windowNumber
+        self.characters = characters
+        self.keyCode = keyCode
+        self.deltaX = deltaX
+        self.deltaY = deltaY
+    }
+}
 
 // MARK: - Window Styles & Configuration
 
@@ -82,11 +149,41 @@ public struct NSColor: Equatable, Hashable, Sendable {
     public static let secondaryLabelColor = NSColor(red: 0.45, green: 0.45, blue: 0.45)
 }
 
-// MARK: - Responder & View
+// MARK: - Responder & Event Handling Pipeline
 
-/// Base responder for handling events (`AppKit.NSResponder`).
+/// Base responder for handling user events (`AppKit.NSResponder`).
 open class NSResponder {
+    public var nextResponder: NSResponder?
+
     public init() {}
+
+    open func mouseDown(with event: NSEvent) {
+        nextResponder?.mouseDown(with: event)
+    }
+
+    open func mouseUp(with event: NSEvent) {
+        nextResponder?.mouseUp(with: event)
+    }
+
+    open func mouseMoved(with event: NSEvent) {
+        nextResponder?.mouseMoved(with: event)
+    }
+
+    open func mouseDragged(with event: NSEvent) {
+        nextResponder?.mouseDragged(with: event)
+    }
+
+    open func scrollWheel(with event: NSEvent) {
+        nextResponder?.scrollWheel(with: event)
+    }
+
+    open func keyDown(with event: NSEvent) {
+        nextResponder?.keyDown(with: event)
+    }
+
+    open func keyUp(with event: NSEvent) {
+        nextResponder?.keyUp(with: event)
+    }
 }
 
 /// A view element inside a window hierarchy (`AppKit.NSView`).
@@ -106,6 +203,12 @@ open class NSView: NSResponder {
     open func addSubview(_ view: NSView) {
         subviews.append(view)
         view.window = self.window
+        view.nextResponder = self
+    }
+
+    /// Converts a point from window coordinates to view local coordinates.
+    open func convert(_ point: NSPoint, from view: NSView?) -> NSPoint {
+        NSPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y)
     }
 }
 
@@ -119,7 +222,6 @@ open class NSWindow: NSResponder {
     public var styleMask: NSWindowStyleMask
     public var backingType: NSBackingStoreType
     
-    /// Whether the custom title bar mode is active (full-size content view, custom chrome).
     public var titlebarAppearsTransparent: Bool = false
     public var titleVisibility: TitleVisibility = .visible
 
@@ -135,6 +237,7 @@ open class NSWindow: NSResponder {
     public var contentView: NSView? {
         didSet {
             contentView?.window = self
+            contentView?.nextResponder = self
         }
     }
 
@@ -224,7 +327,6 @@ open class NSWindow: NSResponder {
         if isTop { return .top }
         if isBottom { return .bottom }
 
-        // If in top region and title bar is transparent/custom, mark as caption for drag
         if titlebarAppearsTransparent && localY <= titlebarHeight {
             return .caption
         }
@@ -232,12 +334,31 @@ open class NSWindow: NSResponder {
         return .client
     }
 
+    /// Dispatches an event into the view responder chain.
+    open func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            contentView?.mouseDown(with: event)
+        case .leftMouseUp:
+            contentView?.mouseUp(with: event)
+        case .mouseMoved, .leftMouseDragged:
+            contentView?.mouseMoved(with: event)
+        case .scrollWheel:
+            contentView?.scrollWheel(with: event)
+        case .keyDown:
+            contentView?.keyDown(with: event)
+        case .keyUp:
+            contentView?.keyUp(with: event)
+        default:
+            break
+        }
+    }
+
     #if canImport(WinSDK)
     private func createNativeWindow() {
         let className = "SAGCustomChromeWindowHostClass"
         let hInstance = GetModuleHandleW(nil)
         
-        // Retain WS_THICKFRAME to allow Windows native resize handles and Aero Snap
         var dwStyle: DWORD = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
         if styleMask.contains(.miniaturizable) {
             dwStyle |= WS_MINIMIZEBOX
@@ -262,7 +383,6 @@ open class NSWindow: NSResponder {
         )
         self.hwnd = hwnd
 
-        // Extend DWM frame into client area to preserve drop shadow and rounded corners
         if styleMask.contains(.fullSizeContentView) {
             var margins = MARGINS(cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0)
             DwmExtendFrameIntoClientArea(hwnd, &margins)
