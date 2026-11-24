@@ -209,7 +209,13 @@ open class NSResponder {
 
 /// A view element inside a window hierarchy (`AppKit.NSView`).
 open class NSView: NSResponder {
-    public var frame: NSRect
+    public var frame: NSRect {
+        didSet {
+            if frame.size != oldValue.size {
+                layout()
+            }
+        }
+    }
     public var bounds: NSRect { NSRect(origin: .zero, size: frame.size) }
     public var subviews: [NSView] = []
     public weak var window: NSWindow?
@@ -218,6 +224,9 @@ open class NSView: NSResponder {
         self.frame = frame
         super.init()
     }
+
+    /// Performs layout pass of this view and subviews (`AppKit.NSView.layout`).
+    open func layout() {}
 
     open func draw(_ dirtyRect: NSRect) {}
 
@@ -283,6 +292,13 @@ open class NSWindow: NSResponder {
         didSet {
             contentView?.window = self
             contentView?.nextResponder = self
+            if styleMask.contains(.fullSizeContentView) {
+                let titlebarOffset: Double = 38.0
+                let contentHeight = max(0.0, frame.size.height - titlebarOffset)
+                contentView?.frame = NSRect(x: 0, y: titlebarOffset, width: frame.size.width, height: contentHeight)
+            } else {
+                contentView?.frame = NSRect(x: 0, y: 0, width: frame.size.width, height: frame.size.height)
+            }
             contentView?.viewDidMoveToWindow()
         }
     }
@@ -404,19 +420,34 @@ open class NSWindow: NSResponder {
 
     /// Dispatches an event into the view responder chain.
     open func sendEvent(_ event: NSEvent) {
+        guard let contentView else { return }
+        // Convert event location from window space to contentView local space
+        let localPoint = contentView.convert(event.locationInWindow, from: nil)
+        let localEvent = NSEvent(
+            type: event.type,
+            location: localPoint,
+            modifierFlags: event.modifierFlags,
+            timestamp: event.timestamp,
+            windowNumber: event.windowNumber,
+            characters: event.characters,
+            keyCode: event.keyCode,
+            deltaX: event.deltaX,
+            deltaY: event.deltaY
+        )
+
         switch event.type {
         case .leftMouseDown:
-            contentView?.mouseDown(with: event)
+            contentView.mouseDown(with: localEvent)
         case .leftMouseUp:
-            contentView?.mouseUp(with: event)
+            contentView.mouseUp(with: localEvent)
         case .mouseMoved, .leftMouseDragged:
-            contentView?.mouseMoved(with: event)
+            contentView.mouseMoved(with: localEvent)
         case .scrollWheel:
-            contentView?.scrollWheel(with: event)
+            contentView.scrollWheel(with: localEvent)
         case .keyDown:
-            contentView?.keyDown(with: event)
+            contentView.keyDown(with: localEvent)
         case .keyUp:
-            contentView?.keyUp(with: event)
+            contentView.keyUp(with: localEvent)
         default:
             break
         }
@@ -563,7 +594,10 @@ open class NSWindow: NSResponder {
                 return 0
             }
             window.frame = NSRect(x: window.frame.origin.x, y: window.frame.origin.y, width: newWidth, height: newHeight)
-            window.contentView?.frame = NSRect(x: 0, y: 0, width: newWidth, height: newHeight)
+            let titlebarOffset: Double = window.styleMask.contains(.fullSizeContentView) ? 38.0 : 0.0
+            let contentHeight = max(0.0, newHeight - titlebarOffset)
+            window.contentView?.frame = NSRect(x: 0, y: titlebarOffset, width: newWidth, height: contentHeight)
+            window.contentView?.layout()
             #if canImport(WinSDK)
             if let rt = window.renderTarget {
                 rt.resize(size: NSSize(width: newWidth, height: newHeight))
