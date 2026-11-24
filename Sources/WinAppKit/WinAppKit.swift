@@ -563,9 +563,9 @@ open class NSWindow: NSResponder {
                 if window.styleMask.contains(.fullSizeContentView) || window.styleMask.contains(.titled) {
                     let titlebarHeight: Double = 38.0
                     let windowWidth = window.frame.size.width
-                    let titlebarBounds = CGRect(x: 0, y: 0, width: windowWidth, height: titlebarHeight)
+                    let titlebarBounds = WinCoreGraphics.CGRect(x: 0, y: 0, width: windowWidth, height: titlebarHeight)
 
-                    let cgContext = CGContext(bounds: CGRect(x: 0, y: 0, width: windowWidth, height: window.frame.size.height), renderTarget: rt)
+                    let cgContext = CGContext(bounds: WinCoreGraphics.CGRect(x: 0, y: 0, width: windowWidth, height: window.frame.size.height), renderTarget: rt)
 
                     // 1. Titlebar background: macOS subtle translucent gray (0.96)
                     cgContext.setFillColor(CGColor(red: 0.96, green: 0.96, blue: 0.96, alpha: 1.0))
@@ -573,7 +573,7 @@ open class NSWindow: NSResponder {
 
                     // 2. Titlebar bottom divider line (1 pt, 0.85)
                     cgContext.setFillColor(CGColor(red: 0.85, green: 0.85, blue: 0.85, alpha: 1.0))
-                    cgContext.fill(CGRect(x: 0, y: titlebarHeight - 1.0, width: windowWidth, height: 1.0))
+                    cgContext.fill(WinCoreGraphics.CGRect(x: 0, y: titlebarHeight - 1.0, width: windowWidth, height: 1.0))
 
                     // 3. Traffic lights buttons (macOS native coordinates: radius = 7, diameter = 14)
                     let btnY: Double = 12.0
@@ -581,15 +581,15 @@ open class NSWindow: NSResponder {
 
                     // Close (Red: RGB(255, 95, 87))
                     cgContext.setFillColor(CGColor(red: 1.0, green: 0.37, blue: 0.34, alpha: 1.0))
-                    cgContext.fillEllipse(in: CGRect(x: 12.0, y: btnY, width: btnDiameter, height: btnDiameter))
+                    cgContext.fillEllipse(in: WinCoreGraphics.CGRect(x: 12.0, y: btnY, width: btnDiameter, height: btnDiameter))
 
                     // Minimize (Yellow: RGB(254, 188, 46))
                     cgContext.setFillColor(CGColor(red: 0.99, green: 0.74, blue: 0.18, alpha: 1.0))
-                    cgContext.fillEllipse(in: CGRect(x: 32.0, y: btnY, width: btnDiameter, height: btnDiameter))
+                    cgContext.fillEllipse(in: WinCoreGraphics.CGRect(x: 32.0, y: btnY, width: btnDiameter, height: btnDiameter))
 
                     // Zoom / Maximize (Green: RGB(40, 201, 64))
                     cgContext.setFillColor(CGColor(red: 0.16, green: 0.79, blue: 0.25, alpha: 1.0))
-                    cgContext.fillEllipse(in: CGRect(x: 52.0, y: btnY, width: btnDiameter, height: btnDiameter))
+                    cgContext.fillEllipse(in: WinCoreGraphics.CGRect(x: 52.0, y: btnY, width: btnDiameter, height: btnDiameter))
 
                     // 4. Centered Title Text (DirectWrite Segoe UI Variable / SF Pro Display)
                     if !window.title.isEmpty && window.titleVisibility == .visible {
@@ -597,7 +597,7 @@ open class NSWindow: NSResponder {
                         let titleFont = CTFont(name: "Segoe UI Variable Display", size: 13.0)
                         let line = CTLine(text: window.title, font: titleFont)
                         let textX = max(76.0, (windowWidth - 200.0) / 2.0)
-                        line.draw(in: cgContext, at: CGPoint(x: textX, y: 11.0))
+                        line.draw(in: cgContext, at: WinCoreGraphics.CGPoint(x: textX, y: 11.0))
                     }
 
                     cgContext.flush()
