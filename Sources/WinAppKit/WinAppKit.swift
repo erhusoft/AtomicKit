@@ -683,7 +683,25 @@ open class NSWindow: NSResponder {
             InvalidateRect(hwnd, nil, false)
             return 0
 
+        case UINT(WM_ENTERSIZEMOVE):
+            return 0
+
+        case UINT(WM_EXITSIZEMOVE):
+            #if canImport(WinSDK)
+            ReleaseCapture()
+            InvalidateRect(hwnd, nil, false)
+            #endif
+            return 0
+
         case UINT(WM_PAINT):
+            #if canImport(WinSDK)
+            if IsIconic(hwnd) {
+                var ps = PAINTSTRUCT()
+                BeginPaint(hwnd, &ps)
+                EndPaint(hwnd, &ps)
+                return 0
+            }
+            #endif
             var ps = PAINTSTRUCT()
             let hdc = BeginPaint(hwnd, &ps)
             let dirtyRect = NSRect(
