@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "AppKit",
+    name: "WinAppKit",
     platforms: [.macOS(.v13)],
     products: [
-        .library(name: "AppKit", targets: ["AppKit"]),
+        .library(name: "WinAppKit", targets: ["WinAppKit"]),
     ],
     dependencies: [
         .package(path: "../CoreGraphics"),
@@ -13,15 +13,15 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "AppKit",
+            name: "WinAppKit",
             dependencies: [
-                .product(name: "CoreGraphics", package: "CoreGraphics"),
-                .product(name: "CoreText", package: "CoreText"),
+                .product(name: "WinCoreGraphics", package: "CoreGraphics"),
+                .product(name: "WinCoreText", package: "CoreText"),
             ]
         ),
         .testTarget(
-            name: "AppKitTests",
-            dependencies: ["AppKit"]
+            name: "WinAppKitTests",
+            dependencies: ["WinAppKit"]
         ),
     ]
 )

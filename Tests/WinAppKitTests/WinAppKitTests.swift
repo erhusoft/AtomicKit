@@ -1,9 +1,14 @@
 import Testing
+#if canImport(Darwin)
 import CoreGraphics
-@testable import AppKit
+import AppKit
+#else
+import WinCoreGraphics
+import WinAppKit
+#endif
 
-@Suite("AppKitTests")
-struct AppKitTests {
+@Suite("WinAppKitTests")
+struct WinAppKitTests {
     @Test
     func testWindowAndColorInitialization() {
         let origin = CGPoint(x: 0, y: 0)
