@@ -419,9 +419,13 @@ open class NSWindow: NSResponder {
         let window = Unmanaged<NSWindow>.fromOpaque(UnsafeRawPointer(bitPattern: Int(ptr))!).takeUnretainedValue()
 
         switch uMsg {
+        case UINT(WM_ERASEBKGND):
+            // Returning 1 informs Windows that the background is completely handled by our Direct2D engine
+            return 1
+
         case UINT(WM_NCCALCSIZE):
-            // Returning 0 removes the native title bar while keeping Aero Snap and shadows
-            if wParam != 0 && window.styleMask.contains(.fullSizeContentView) {
+            // Returning 0 removes the native title bar completely while keeping Aero Snap and shadows
+            if window.styleMask.contains(.fullSizeContentView) {
                 return 0
             }
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
@@ -578,7 +582,7 @@ open class NSWindow: NSResponder {
                 }
 
                 if styleMask.contains(.fullSizeContentView) {
-                    var margins = MARGINS(cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0)
+                    var margins = MARGINS(cxLeftWidth: 1, cxRightWidth: 1, cyTopHeight: 1, cyBottomHeight: 1)
                     DwmExtendFrameIntoClientArea(hwnd, &margins)
                 }
             }
