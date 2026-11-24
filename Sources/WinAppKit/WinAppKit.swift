@@ -359,9 +359,122 @@ open class NSWindow: NSResponder {
     }
 
     #if canImport(WinSDK)
+    private static var isClassRegistered: Bool = false
+
+    private static func registerWindowClassIfNeeded(hInstance: HINSTANCE?) {
+        guard !isClassRegistered else { return }
+        let className = "SAGCustomChromeWindowHostClass"
+        className.withCString(encodedAs: UTF16.self) { classPtr in
+            var wc = WNDCLASSEXW()
+            wc.cbSize = UINT(MemoryLayout<WNDCLASSEXW>.size)
+            wc.style = UINT(CS_HREDRAW | CS_VREDRAW)
+            wc.lpfnWndProc = { (hwnd, uMsg, wParam, lParam) -> LRESULT in
+                return NSWindow.handleWin32Message(hwnd: hwnd, uMsg: uMsg, wParam: wParam, lParam: lParam)
+            }
+            wc.hInstance = hInstance
+            wc.hCursor = LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: 32512)) // IDC_ARROW
+            wc.lpszClassName = classPtr
+            _ = RegisterClassExW(&wc)
+        }
+        isClassRegistered = true
+    }
+
+    private static func handleWin32Message(hwnd: HWND?, uMsg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT {
+        guard let hwnd else { return DefWindowProcW(nil, uMsg, wParam, lParam) }
+        
+        let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA)
+        guard ptr != 0 else {
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+        }
+        let window = Unmanaged<NSWindow>.fromOpaque(UnsafeRawPointer(bitPattern: Int(ptr))!).takeUnretainedValue()
+
+        switch uMsg {
+        case UINT(WM_NCCALCSIZE):
+            // Returning 0 removes the native title bar while keeping Aero Snap and shadows
+            if wParam != 0 && window.styleMask.contains(.fullSizeContentView) {
+                return 0
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_NCHITTEST):
+            if window.styleMask.contains(.fullSizeContentView) {
+                let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+                let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+                let screenPoint = NSPoint(x: x, y: y)
+                let hit = window.hitTest(screenPoint: screenPoint)
+                switch hit {
+                case .caption: return LRESULT(HTCAPTION)
+                case .left: return LRESULT(HTLEFT)
+                case .right: return LRESULT(HTRIGHT)
+                case .top: return LRESULT(HTTOP)
+                case .bottom: return LRESULT(HTBOTTOM)
+                case .topLeft: return LRESULT(HTTOPLEFT)
+                case .topRight: return LRESULT(HTTOPRIGHT)
+                case .bottomLeft: return LRESULT(HTBOTTOMLEFT)
+                case .bottomRight: return LRESULT(HTBOTTOMRIGHT)
+                case .client: return LRESULT(HTCLIENT)
+                }
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_LBUTTONDOWN):
+            let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+            let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+            let event = NSEvent(type: .leftMouseDown, location: NSPoint(x: x, y: y))
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_LBUTTONUP):
+            let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+            let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+            let event = NSEvent(type: .leftMouseUp, location: NSPoint(x: x, y: y))
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_MOUSEMOVE):
+            let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+            let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+            let isDragging = (wParam & WPARAM(MK_LBUTTON)) != 0
+            let event = NSEvent(
+                type: isDragging ? .leftMouseDragged : .mouseMoved,
+                location: NSPoint(x: x, y: y)
+            )
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_MOUSEWHEEL):
+            let delta = Double(Int16(truncatingIfNeeded: (wParam >> 16) & 0xFFFF)) / 120.0
+            let event = NSEvent(
+                type: .scrollWheel,
+                location: .zero,
+                deltaY: delta
+            )
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_KEYDOWN):
+            let event = NSEvent(type: .keyDown, location: .zero, keyCode: UInt16(wParam))
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_KEYUP):
+            let event = NSEvent(type: .keyUp, location: .zero, keyCode: UInt16(wParam))
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_DESTROY):
+            window.close()
+            return 0
+
+        default:
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+        }
+    }
+
     private func createNativeWindow() {
         let className = "SAGCustomChromeWindowHostClass"
         let hInstance = GetModuleHandleW(nil)
+        NSWindow.registerWindowClassIfNeeded(hInstance: hInstance)
         
         var dwStyle: DWORD = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME
         if styleMask.contains(.miniaturizable) {
@@ -388,6 +501,11 @@ open class NSWindow: NSResponder {
                     nil
                 )
                 self.hwnd = hwnd
+
+                if let hwnd {
+                    let ptr = Int(bitPattern: Unmanaged.passUnretained(self).toOpaque())
+                    SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(ptr))
+                }
 
                 if styleMask.contains(.fullSizeContentView) {
                     var margins = MARGINS(cxLeftWidth: 0, cxRightWidth: 0, cyTopHeight: 1, cyBottomHeight: 0)
