@@ -1,10 +1,9 @@
 import Testing
 import WinAppKit
+import WinCoreGraphics
 #if canImport(Darwin)
 import CoreGraphics
 import AppKit
-#else
-import WinCoreGraphics
 #endif
 
 @Suite("WinAppKitTests")
@@ -46,5 +45,51 @@ struct WinAppKitTests {
         #expect(event?.locationInWindow.x == 100)
         #expect(event?.locationInWindow.y == 150)
         #expect(event?.type == .leftMouseDown)
+    }
+
+    @Test
+    @MainActor
+    func testWindowRenderTargetLifecycle() {
+        #if canImport(Darwin)
+        let window = AppKit.NSWindow(contentRect: NSRect(x: 100, y: 100, width: 640, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
+        #else
+        let window = WinAppKit.NSWindow(contentRect: NSRect(x: 100, y: 100, width: 640, height: 480))
+        #endif
+        let target = D2DVirtualRenderTarget(size: CGSize(width: 640, height: 480))
+        window.renderTarget = target
+        #expect(window.renderTarget != nil)
+        #expect(window.renderTarget?.endDraw() == true)
+
+        window.renderTarget?.beginDraw()
+        window.renderTarget?.resize(size: CGSize(width: 800, height: 600))
+        #expect(target.size.width == 800)
+        _ = window.renderTarget?.endDraw()
+    }
+
+    @Test
+    @MainActor
+    func testWindowWithDirect2DNativeRenderTarget() {
+        #if canImport(Darwin)
+        let window = AppKit.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        #else
+        let window = WinAppKit.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 800, height: 600))
+        #endif
+
+        var dummyHwnd: Int = 9999
+        withUnsafeMutablePointer(to: &dummyHwnd) { ptr in
+            let dummyPtr = UnsafeMutableRawPointer(ptr)
+            let nativeTarget = D2DNativeRenderTarget(hwnd: dummyPtr, size: CGSize(width: 800, height: 600))
+            #expect(nativeTarget != nil)
+
+            window.renderTarget = nativeTarget
+            #expect(window.renderTarget != nil)
+
+            window.renderTarget?.beginDraw()
+            window.renderTarget?.clear(color: CGColor(red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0))
+            window.renderTarget?.resize(size: CGSize(width: 1024, height: 768))
+            window.renderTarget?.executeCommands()
+            let success = window.renderTarget?.endDraw()
+            #expect(success == true)
+        }
     }
 }

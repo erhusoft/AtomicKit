@@ -4,6 +4,23 @@ import Foundation
 @_exported import struct Foundation.NSPoint
 @_exported import struct Foundation.NSSize
 @_exported import AppKit
+import WinCoreGraphics
+
+private struct WindowRenderTargetKey {
+    @MainActor static var key: UInt8 = 0
+}
+
+extension AppKit.NSWindow {
+    /// Associated Direct2D Render Target Backend for hardware acceleration.
+    public var renderTarget: (any D2DRenderTargetBackend)? {
+        get {
+            objc_getAssociatedObject(self, &WindowRenderTargetKey.key) as? (any D2DRenderTargetBackend)
+        }
+        set {
+            objc_setAssociatedObject(self, &WindowRenderTargetKey.key, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        }
+    }
+}
 #else
 import WinCoreGraphics
 import WinCoreText
@@ -236,6 +253,9 @@ open class NSWindow: NSResponder {
     public private(set) var hwnd: HWND?
     #endif
 
+    /// Associated Direct2D Render Target Backend for hardware acceleration.
+    public var renderTarget: (any D2DRenderTargetBackend)?
+
     public var contentView: NSView? {
         didSet {
             contentView?.window = self
@@ -462,6 +482,18 @@ open class NSWindow: NSResponder {
             window.sendEvent(event)
             return 0
 
+        case UINT(WM_SIZE):
+            let newWidth = Double(lParam & 0xFFFF)
+            let newHeight = Double((lParam >> 16) & 0xFFFF)
+            window.frame = NSRect(x: window.frame.origin.x, y: window.frame.origin.y, width: newWidth, height: newHeight)
+            window.contentView?.frame = NSRect(x: 0, y: 0, width: newWidth, height: newHeight)
+            window.renderTarget?.resize(size: CGSize(width: newWidth, height: newHeight))
+            #if canImport(WinSDK)
+            // Resize Direct2D render target buffer if active
+            #endif
+            InvalidateRect(hwnd, nil, false)
+            return 0
+
         case UINT(WM_PAINT):
             var ps = PAINTSTRUCT()
             let hdc = BeginPaint(hwnd, &ps)
@@ -471,11 +503,16 @@ open class NSWindow: NSResponder {
                 width: Double(ps.rcPaint.right - ps.rcPaint.left),
                 height: Double(ps.rcPaint.bottom - ps.rcPaint.top)
             )
+            // Direct2D BeginDraw cycle
+            window.renderTarget?.beginDraw()
             window.contentView?.draw(dirtyRect)
+            // Direct2D EndDraw cycle & buffer presentation
+            _ = window.renderTarget?.endDraw()
             EndPaint(hwnd, &ps)
             return 0
 
         case UINT(WM_DESTROY):
+            window.renderTarget = nil
             window.close()
             return 0
 
@@ -518,6 +555,9 @@ open class NSWindow: NSResponder {
                 if let hwnd {
                     let ptr = Int(bitPattern: Unmanaged.passUnretained(self).toOpaque())
                     SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(ptr))
+                    // Initialize hardware Direct2D Native Render Target
+                    let initialSize = CGSize(width: Double(frame.size.width), height: Double(frame.size.height))
+                    self.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: initialSize)
                 }
 
                 if styleMask.contains(.fullSizeContentView) {
