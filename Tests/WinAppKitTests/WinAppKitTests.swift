@@ -37,6 +37,7 @@ struct WinAppKitTests {
         childResponder.nextResponder = responder
         #expect(childResponder.nextResponder === responder)
 
+        #if !canImport(Darwin)
         let event = NSEvent(
             type: .leftMouseDown,
             location: CGPoint(x: 100, y: 150),
@@ -51,6 +52,7 @@ struct WinAppKitTests {
         #expect(event.locationInWindow.x == 100)
         #expect(event.locationInWindow.y == 150)
         #expect(event.type == .leftMouseDown)
+        #endif
     }
 
     @Test
