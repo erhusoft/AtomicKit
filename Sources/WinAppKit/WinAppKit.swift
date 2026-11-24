@@ -293,6 +293,9 @@ open class NSWindow: NSResponder {
         self.isVisible = true
         #if canImport(WinSDK)
         if let hwnd {
+            if styleMask.contains(.fullSizeContentView) {
+                SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
+            }
             ShowWindow(hwnd, SW_SHOW)
             SetForegroundWindow(hwnd)
         }
@@ -584,6 +587,7 @@ open class NSWindow: NSResponder {
                 if styleMask.contains(.fullSizeContentView) {
                     var margins = MARGINS(cxLeftWidth: 1, cxRightWidth: 1, cyTopHeight: 1, cyBottomHeight: 1)
                     DwmExtendFrameIntoClientArea(hwnd, &margins)
+                    SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
                 }
             }
         }
