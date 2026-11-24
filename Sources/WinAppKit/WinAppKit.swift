@@ -500,7 +500,7 @@ open class NSWindow: NSResponder {
             let newHeight = Double((lParam >> 16) & 0xFFFF)
             window.frame = NSRect(x: window.frame.origin.x, y: window.frame.origin.y, width: newWidth, height: newHeight)
             window.contentView?.frame = NSRect(x: 0, y: 0, width: newWidth, height: newHeight)
-            window.renderTarget?.resize(size: CGSize(width: newWidth, height: newHeight))
+            window.renderTarget?.resize(size: NSSize(width: newWidth, height: newHeight))
             #if canImport(WinSDK)
             // Resize Direct2D render target buffer if active
             #endif
@@ -569,7 +569,7 @@ open class NSWindow: NSResponder {
                     let ptr = Int(bitPattern: Unmanaged.passUnretained(self).toOpaque())
                     SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(ptr))
                     // Initialize hardware Direct2D Native Render Target
-                    let initialSize = CGSize(width: Double(frame.size.width), height: Double(frame.size.height))
+                    let initialSize = NSSize(width: Double(frame.size.width), height: Double(frame.size.height))
                     self.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: initialSize)
                 }
 
