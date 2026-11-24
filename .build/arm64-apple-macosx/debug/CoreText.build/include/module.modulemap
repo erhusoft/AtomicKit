@@ -1,3 +1,0 @@
-module CoreText {
-    header "/Users/erhusoft/Frameworks Swift/AppKit/.build/arm64-apple-macosx/debug/CoreText.build/include/CoreText-Swift.h"
-}

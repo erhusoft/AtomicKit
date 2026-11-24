@@ -1,3 +1,0 @@
-module AppKitPackageTests {
-    header "/Users/erhusoft/Frameworks Swift/AppKit/.build/arm64-apple-macosx/debug/AppKitPackageTests.build/include/AppKitPackageTests-Swift.h"
-}
