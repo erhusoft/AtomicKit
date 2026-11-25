@@ -162,4 +162,58 @@ struct WinAppKitTests {
         window.close()
         #endif
     }
+
+    @Test
+    func testNSPasteboardAndMIMETypes() {
+        #if !canImport(Darwin)
+        let pboard = WinAppKit.NSPasteboard.general
+        pboard.clearContents()
+
+        let testString = "SwiftUI Multiplatform Pasteboard"
+        let success = pboard.setString(testString, forType: .string)
+        #expect(success == true)
+
+        let readBack = pboard.string(forType: .string)
+        #expect(readBack == testString)
+
+        let customData = Data([0xDE, 0xAD, 0xBE, 0xEF])
+        let pngType = WinAppKit.NSPasteboard.PasteboardType.png
+        pboard.setData(customData, forType: pngType)
+        #expect(pboard.data(forType: pngType) == customData)
+        #endif
+    }
+
+    @Test
+    func testNSMenuAndMenuItems() {
+        #if !canImport(Darwin)
+        let menu = WinAppKit.NSMenu(title: "Contextual")
+        var actionExecuted = false
+
+        let item = menu.addItem(withTitle: "Copiar") {
+            actionExecuted = true
+        }
+        #expect(menu.items.count == 1)
+        #expect(item.title == "Copiar")
+
+        item.action?()
+        #expect(actionExecuted == true)
+        #endif
+    }
+
+    @Test
+    func testAccessibilityElementStructure() {
+        #if !canImport(Darwin)
+        let element = WinAppKit.NSAccessibilityElement(
+            role: .button,
+            label: "Incrementar",
+            value: "Activo",
+            frame: NSRect(x: 10, y: 10, width: 100, height: 30)
+        )
+
+        #expect(element.accessibilityRole == .button)
+        #expect(element.accessibilityLabel == "Incrementar")
+        #expect(element.accessibilityFrame.size.width == 100)
+        #expect(element.accessibilityPerformAction("AXPress") == true)
+        #endif
+    }
 }
