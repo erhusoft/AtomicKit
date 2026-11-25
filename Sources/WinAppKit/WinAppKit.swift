@@ -654,6 +654,14 @@ open class NSWindow: NSResponder {
             window.sendEvent(event)
             return 0
 
+        case UINT(WM_CHAR):
+            if let scalar = UnicodeScalar(UInt32(wParam)) {
+                let charStr = String(Character(scalar))
+                let event = NSEvent(type: .keyDown, location: .zero, characters: charStr, keyCode: UInt16(wParam))
+                window.sendEvent(event)
+            }
+            return 0
+
         case UINT(WM_KEYUP):
             let event = NSEvent(type: .keyUp, location: .zero, keyCode: UInt16(wParam))
             window.sendEvent(event)
