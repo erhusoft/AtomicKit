@@ -17,11 +17,22 @@ let package = Package(
             dependencies: [
                 .product(name: "WinCoreGraphics", package: "CoreGraphics"),
                 .product(name: "WinCoreText", package: "CoreText"),
+            ],
+            swiftSettings: [
+                .define("STANDALONE")
             ]
         ),
         .testTarget(
+            name: "WinAppKitNativeMacTests",
+            dependencies: ["WinAppKit"],
+            path: "Tests/WinAppKitNativeMacTests"
+        ),
+        .testTarget(
             name: "WinAppKitTests",
-            dependencies: ["WinAppKit"]
+            dependencies: ["WinAppKit"],
+            swiftSettings: [
+                .define("STANDALONE")
+            ]
         ),
     ]
 )
