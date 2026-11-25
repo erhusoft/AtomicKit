@@ -1,29 +1,32 @@
 import Testing
+import Foundation
 import WinAppKit
 import WinCoreGraphics
 #if os(Windows)
 import WinSDK
 #endif
-#if canImport(Darwin)
-#if canImport(CoreGraphics)
+#if canImport(Darwin) && !STANDALONE
 import CoreGraphics
-#elseif canImport(WinCoreGraphics)
-import WinCoreGraphics
-#endif
 import AppKit
 #endif
+#if canImport(Darwin)
+import CoreFoundation
+import class CoreGraphics.CGImage
+import class AppKit.NSApplication
+import class AppKit.NSColor
+#endif
 
-@Suite("WinAppKitTests")
+@Suite("WinAppKitTests", .serialized)
 struct WinAppKitTests {
     @Test
     func testWindowAndColorInitialization() {
-        let origin = CGPoint(x: 0, y: 0)
-        let size = CGSize(width: 800, height: 600)
-        let rect = CGRect(origin: origin, size: size)
+        let origin = WinCoreGraphics.CGPoint(x: 0, y: 0)
+        let size = WinCoreGraphics.CGSize(width: 800, height: 600)
+        let rect = WinCoreGraphics.CGRect(origin: origin, size: size)
         #expect(rect.origin.x == 0)
         #expect(rect.size.width == 800)
 
-        let color = NSColor.controlAccentColor
+        let color = WinAppKit.NSColor.controlAccentColor
         #expect(color.cgColor.alpha == 1.0)
     }
 
@@ -37,7 +40,7 @@ struct WinAppKitTests {
         childResponder.nextResponder = responder
         #expect(childResponder.nextResponder === responder)
 
-        #if !canImport(Darwin)
+        #if !canImport(Darwin) || STANDALONE
         let event = NSEvent(
             type: .leftMouseDown,
             location: CGPoint(x: 100, y: 150),
@@ -58,11 +61,7 @@ struct WinAppKitTests {
     @Test
     @MainActor
     func testWindowRenderTargetLifecycle() {
-        #if canImport(Darwin)
-        let window = AppKit.NSWindow(contentRect: NSRect(x: 100, y: 100, width: 640, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
-        #else
         let window = WinAppKit.NSWindow(contentRect: NSRect(x: 100, y: 100, width: 640, height: 480))
-        #endif
         let target = D2DVirtualRenderTarget(size: CGSize(width: 640, height: 480))
         window.renderTarget = target
         #expect(window.renderTarget != nil)
@@ -77,11 +76,7 @@ struct WinAppKitTests {
     @Test
     @MainActor
     func testWindowWithDirect2DNativeRenderTarget() {
-        #if canImport(Darwin)
-        let window = AppKit.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
-        #else
         let window = WinAppKit.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 800, height: 600))
-        #endif
 
         #if os(Windows)
         if let hwnd = window.hwnd {
@@ -164,8 +159,98 @@ struct WinAppKitTests {
     }
 
     @Test
+    @MainActor
+    func testWindowMoveTo() {
+        let window = WinAppKit.NSWindow(contentRect: NSRect(x: 100, y: 100, width: 800, height: 600))
+        let originalOrigin = window.frame.origin
+
+        // move(to:) no debe crashear cuando no hay MacWindowBridge configurado
+        // (es el caso habitual en tests unitarios sin ventana nativa presentada).
+        window.move(to: NSPoint(x: 200, y: 200))
+
+        #if canImport(Darwin) && !STANDALONE
+        // Con AppKit nativo de Apple (no STANDALONE) el frame puede cambiar.
+        #else
+        // En STANDALONE (WinAppKit) sin bridge, move(to:) es un no-op seguro.
+        #expect(window.frame.origin == originalOrigin)
+        #endif
+    }
+
+    @Test
+    @MainActor
+    func testKeyWindowTracking() {
+        let w1 = WinAppKit.NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200))
+        let w2 = WinAppKit.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 300, height: 200))
+
+        #expect(!w1.isKeyWindow)
+        #expect(!w2.isKeyWindow)
+
+        w1.isVisible = true
+        w1.makeKey()
+        #expect(WinAppKit.NSApplication.shared.keyWindow === w1)
+        #expect(w1.isKeyWindow)
+        #expect(!w2.isKeyWindow)
+
+        w2.isVisible = true
+        w2.makeKey()
+        #expect(WinAppKit.NSApplication.shared.keyWindow === w2)
+        #expect(!w1.isKeyWindow)
+        #expect(w2.isKeyWindow)
+
+        w2.orderOut(nil)
+        #expect(WinAppKit.NSApplication.shared.keyWindow === w1)
+        #expect(w1.isKeyWindow)
+
+        w1.orderOut(nil)
+        #expect(WinAppKit.NSApplication.shared.keyWindow == nil)
+    }
+
+    @Test
+    @MainActor
+    func testWindowCloseCleansApplicationWindowsAndKeyWindow() {
+        let window = WinAppKit.NSWindow(contentRect: NSRect(x: 10, y: 10, width: 320, height: 240))
+        window.isVisible = true
+        window.makeKey()
+        #expect(WinAppKit.NSApplication.shared.windows.contains(where: { $0 === window }))
+        #expect(WinAppKit.NSApplication.shared.keyWindow === window)
+
+        window.close()
+        #expect(!window.isVisible)
+        #expect(!window.isKeyWindow)
+        #expect(WinAppKit.NSApplication.shared.keyWindow !== window)
+        #expect(!WinAppKit.NSApplication.shared.windows.contains(where: { $0 === window }))
+
+        // Llamar a close() una segunda vez debe ser seguro (idempotente).
+        window.close()
+        #expect(!window.isVisible)
+    }
+
+    @Test
+    @MainActor
+    func testWindowResizeAndMinSizeConstraints() {
+        let window = WinAppKit.NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400))
+        window.minSize = NSSize(width: 240, height: 180)
+        window.maxSize = NSSize(width: 1200, height: 900)
+
+        window.setContentSize(NSSize(width: 50, height: 50))
+        #expect(window.frame.size.width == 240)
+        #expect(window.frame.size.height == 180)
+
+        window.setContentSize(NSSize(width: 2000, height: 1500))
+        #expect(window.frame.size.width == 1200)
+        #expect(window.frame.size.height == 900)
+
+        #expect(window.hitTest(clientPoint: NSPoint(x: 2, y: 200)) == .left)
+        #expect(window.hitTest(clientPoint: NSPoint(x: 1198, y: 200)) == .right)
+        #expect(window.hitTest(clientPoint: NSPoint(x: 200, y: 2)) == .top)
+        #expect(window.hitTest(clientPoint: NSPoint(x: 200, y: 898)) == .bottom)
+        #expect(window.hitTest(clientPoint: NSPoint(x: 2, y: 2)) == .topLeft)
+        #expect(window.hitTest(clientPoint: NSPoint(x: 1198, y: 898)) == .bottomRight)
+    }
+
+    @Test
     func testNSPasteboardAndMIMETypes() {
-        #if !canImport(Darwin)
+        #if !canImport(Darwin) || STANDALONE
         let pboard = WinAppKit.NSPasteboard.general
         pboard.clearContents()
 
@@ -185,7 +270,7 @@ struct WinAppKitTests {
 
     @Test
     func testNSMenuAndMenuItems() {
-        #if !canImport(Darwin)
+        #if !canImport(Darwin) || STANDALONE
         let menu = WinAppKit.NSMenu(title: "Contextual")
         var actionExecuted = false
 
@@ -202,7 +287,7 @@ struct WinAppKitTests {
 
     @Test
     func testAccessibilityElementStructure() {
-        #if !canImport(Darwin)
+        #if !canImport(Darwin) || STANDALONE
         let element = WinAppKit.NSAccessibilityElement(
             role: .button,
             label: "Incrementar",

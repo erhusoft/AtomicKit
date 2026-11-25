@@ -1,0 +1,114 @@
+import Foundation
+import WinCoreGraphics
+#if canImport(WinSDK)
+import WinSDK
+#endif
+
+// MARK: - Responder & Event Handling Pipeline
+
+/// Base responder for handling user events (`AppKit.NSResponder`).
+@MainActor
+open class NSResponder {
+    public var nextResponder: NSResponder?
+
+    public init() {}
+
+    open func mouseDown(with event: NSEvent) {
+        nextResponder?.mouseDown(with: event)
+    }
+
+    open func mouseUp(with event: NSEvent) {
+        nextResponder?.mouseUp(with: event)
+    }
+
+    open func mouseMoved(with event: NSEvent) {
+        nextResponder?.mouseMoved(with: event)
+    }
+
+    open func mouseDragged(with event: NSEvent) {
+        nextResponder?.mouseDragged(with: event)
+    }
+
+    open func scrollWheel(with event: NSEvent) {
+        nextResponder?.scrollWheel(with: event)
+    }
+
+    open func keyDown(with event: NSEvent) {
+        nextResponder?.keyDown(with: event)
+    }
+
+    open func keyUp(with event: NSEvent) {
+        nextResponder?.keyUp(with: event)
+    }
+}
+
+/// Mouse cursor shapes a view can request while the pointer hovers over it.
+public enum NSCursorStyle: Sendable {
+    case arrow
+    case pointingHand
+    case iBeam
+}
+
+/// A view element inside a window hierarchy (`AppKit.NSView`).
+open class NSView: NSResponder {
+    /// Cursor to show when the pointer is at `point` (view coordinates, top-left origin).
+    open func cursorStyle(at point: NSPoint) -> NSCursorStyle { .arrow }
+    public var frame: NSRect {
+        didSet {
+            if frame.size != oldValue.size {
+                layout()
+            }
+        }
+    }
+    public var bounds: NSRect { NSRect(origin: .zero, size: frame.size) }
+    public var subviews: [NSView] = []
+    public weak var window: NSWindow?
+
+    public init(frame: NSRect) {
+        self.frame = frame
+        super.init()
+    }
+
+    /// Performs layout pass of this view and subviews (`AppKit.NSView.layout`).
+    open func layout() {}
+
+    open func draw(_ dirtyRect: NSRect) {}
+
+    open func addSubview(_ view: NSView) {
+        subviews.append(view)
+        view.window = self.window
+        view.nextResponder = self
+        view.viewDidMoveToWindow()
+    }
+
+    /// Marks the view as needing display, requesting a window redraw (`AppKit.NSView.needsDisplay`).
+    open var needsDisplay: Bool {
+        get { false }
+        set {
+            if newValue {
+                #if canImport(WinSDK)
+                if let hwnd = window?.hwnd {
+                    InvalidateRect(hwnd, nil, false)
+                }
+                #elseif canImport(Darwin)
+                window?.macBridge?.renderToNativeLayer()
+                #endif
+            }
+        }
+    }
+
+    /// Converts a point from window coordinates to view local coordinates.
+    open func convert(_ point: NSPoint, from view: NSView?) -> NSPoint {
+        NSPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y)
+    }
+
+    /// Informs the view that its window changed (`AppKit.NSView.viewDidMoveToWindow`).
+    open func viewDidMoveToWindow() {}
+
+    /// Informs the view that it was added to a superview (`AppKit.NSView.viewDidMoveToSuperview`).
+    open func viewDidMoveToSuperview() {}
+
+    open var isFlipped: Bool { false }
+    open var fittingSize: NSSize { frame.size }
+}
+

@@ -1,0 +1,749 @@
+import Foundation
+import WinCoreGraphics
+#if canImport(WinSDK)
+import WinSDK
+#endif
+
+// MARK: - Window & Win32 HWND Backing
+
+public enum TitleVisibility: Sendable {
+    case visible
+    case hidden
+}
+
+/// A window surface backed by an `HWND` in Win32 (`AppKit.NSWindow`).
+open class NSWindow: NSResponder {
+    public var frame: NSRect
+    public var title: String = ""
+    public var isVisible: Bool = false
+    public var styleMask: NSWindowStyleMask
+    public var backingType: NSBackingStoreType
+    
+    public var titlebarAppearsTransparent: Bool = false
+    public var titleVisibility: TitleVisibility = .visible
+    public var minSize: NSSize = NSSize(width: 240, height: 180)
+    public var maxSize: NSSize = NSSize(width: 10000, height: 10000)
+
+    /// Tracks whether the mouse is hovering over the window traffic light buttons.
+    public var isTrafficLightHovered: Bool = false
+
+    /// Tracks whether this window is the key (focused) window.
+    public var isKeyWindow: Bool = false
+
+    #if canImport(WinSDK)
+    public private(set) var hwnd: HWND?
+    #endif
+
+    #if canImport(Darwin)
+    public private(set) var macBridge: MacWindowBridge?
+    #endif
+
+    /// Optional backend that receives the surface operations. When set, the window does not touch any native window.
+    public var backend: WindowBackend?
+
+    private var nativeWindowDragRequested = false
+
+    /// Associated Direct2D Render Target Backend for hardware acceleration.
+    public var renderTarget: (any D2DRenderTargetBackend)?
+
+    public var contentView: NSView? {
+        didSet {
+            contentView?.window = self
+            contentView?.nextResponder = self
+            if styleMask.contains(.fullSizeContentView) {
+                let titlebarOffset: Double = 38.0
+                let contentHeight = max(0.0, frame.size.height - titlebarOffset)
+                contentView?.frame = NSRect(x: 0, y: titlebarOffset, width: frame.size.width, height: contentHeight)
+            } else {
+                contentView?.frame = NSRect(x: 0, y: 0, width: frame.size.width, height: frame.size.height)
+            }
+            contentView?.viewDidMoveToWindow()
+        }
+    }
+
+    public init(
+        contentRect: NSRect,
+        styleMask: NSWindowStyleMask = [.titled, .closable, .resizable, .fullSizeContentView],
+        backing: NSBackingStoreType = .buffered,
+        defer flag: Bool = false
+    ) {
+        self.frame = contentRect
+        self.styleMask = styleMask
+        self.backingType = backing
+        super.init()
+        NSApplication.shared.windows.append(self)
+        #if canImport(WinSDK)
+        createNativeWindow()
+        #endif
+    }
+
+    open func makeKey() {
+        if let previous = NSApplication.shared.keyWindow, previous !== self {
+            previous.isKeyWindow = false
+        }
+        self.isKeyWindow = true
+        NSApplication.shared.keyWindow = self
+    }
+
+    open func makeKeyAndOrderFront(_ sender: Any?) {
+        self.isVisible = true
+        makeKey()
+        if let backend {
+            backend.present()
+            return
+        }
+        #if canImport(Darwin)
+        if macBridge == nil {
+            macBridge = MacWindowBridge(window: self)
+        }
+        macBridge?.present()
+        #endif
+        #if canImport(WinSDK)
+        if let hwnd {
+            if styleMask.contains(.fullSizeContentView) {
+                SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
+            }
+            ShowWindow(hwnd, SW_SHOW)
+            SetForegroundWindow(hwnd)
+        }
+        #endif
+    }
+
+    open func orderOut(_ sender: Any?) {
+        self.isVisible = false
+        self.isKeyWindow = false
+        if NSApplication.shared.keyWindow === self {
+            let next = NSApplication.shared.windows.first(where: { $0 !== self && $0.isVisible })
+            NSApplication.shared.keyWindow = next
+            next?.isKeyWindow = true
+        }
+        #if canImport(WinSDK)
+        if let hwnd {
+            ShowWindow(hwnd, SW_HIDE)
+        }
+        #endif
+    }
+
+    open func miniaturize(_ sender: Any?) {
+        if let backend {
+            backend.miniaturize()
+            return
+        }
+        #if canImport(Darwin)
+        macBridge?.miniaturizeNativeWindow()
+        #elseif canImport(WinSDK)
+        if let hwnd {
+            ShowWindow(hwnd, SW_MINIMIZE)
+        }
+        #endif
+    }
+
+    open func zoom(_ sender: Any?) {
+        if let backend {
+            backend.zoom()
+            return
+        }
+        #if canImport(Darwin)
+        macBridge?.zoomNativeWindow()
+        #elseif canImport(WinSDK)
+        if let hwnd {
+            if IsZoomed(hwnd) {
+                ShowWindow(hwnd, SW_RESTORE)
+            } else {
+                ShowWindow(hwnd, SW_MAXIMIZE)
+            }
+        }
+        #endif
+    }
+
+    open func close() {
+        self.orderOut(nil)
+        if let backend {
+            backend.close()
+            self.backend = nil
+            NSApplication.shared.windows.removeAll { $0 === self }
+            return
+        }
+        #if canImport(Darwin)
+        macBridge?.close()
+        macBridge = nil
+        #endif
+        #if canImport(WinSDK)
+        if let hwnd {
+            self.hwnd = nil
+            DestroyWindow(hwnd)
+        }
+        #endif
+        NSApplication.shared.windows.removeAll { $0 === self }
+    }
+
+    /// Mueve la ventana a la posición indicada (coordenadas de pantalla).
+    /// En macOS delega en el `MacWindowBridge` (ventana nativa creada por WinAppKit).
+    /// En Windows usa `MoveWindow` de Win32.
+    open func move(to point: NSPoint) {
+        if let backend {
+            backend.move(to: point)
+            return
+        }
+        #if canImport(Darwin)
+        macBridge?.moveNativeWindow(to: point)
+        #elseif canImport(WinSDK)
+        if let hwnd {
+            MoveWindow(hwnd, Int32(point.x), Int32(point.y), Int32(frame.size.width), Int32(frame.size.height), BOOL(true))
+        }
+        #endif
+    }
+
+    /// Requests that the native backend begin dragging this window from the current mouse-down event.
+    @_spi(NativeWindowDrag)
+    public func requestNativeWindowDrag() {
+        nativeWindowDragRequested = true
+    }
+
+    func consumeNativeWindowDragRequest() -> Bool {
+        defer { nativeWindowDragRequested = false }
+        return nativeWindowDragRequested
+    }
+
+    /// Resizes the window's content area, clamping to `minSize` and `maxSize`.
+    open func setContentSize(_ size: NSSize) {
+        let clampedW = min(max(size.width, minSize.width), maxSize.width)
+        let clampedH = min(max(size.height, minSize.height), maxSize.height)
+        let clamped = NSSize(width: clampedW, height: clampedH)
+        self.frame = NSRect(origin: frame.origin, size: clamped)
+        contentView?.frame = NSRect(origin: .zero, size: clamped)
+        contentView?.layout()
+        if let backend {
+            backend.setContentSize(clamped)
+            return
+        }
+        #if canImport(Darwin)
+        macBridge?.setNativeContentSize(clamped)
+        #elseif canImport(WinSDK)
+        if let hwnd {
+            SetWindowPos(hwnd, nil, 0, 0, Int32(clampedW), Int32(clampedH), UINT(SWP_NOMOVE | SWP_NOZORDER))
+        }
+        #endif
+    }
+
+    /// Evaluates the hit-test result for custom chrome arbitration using window client coordinates.
+    open func hitTest(clientPoint: NSPoint) -> NSWindowHitTestResult {
+        let isMaximized: Bool
+        #if canImport(WinSDK)
+        if let hwnd {
+            isMaximized = IsZoomed(hwnd)
+        } else {
+            isMaximized = false
+        }
+        #else
+        isMaximized = false
+        #endif
+
+        return NSWindow.chromeHitTestResult(
+            localX: clientPoint.x,
+            localY: clientPoint.y,
+            width: frame.size.width,
+            height: frame.size.height,
+            isMaximized: isMaximized
+        )
+    }
+
+    /// The pure chrome arbitration behind ``hitTest(clientPoint:)``: resize borders (unless maximized), then the
+    /// titlebar, where the traffic light buttons count as client area. It does not depend on any native window.
+    public static func chromeHitTestResult(
+        localX: Double,
+        localY: Double,
+        width: Double,
+        height: Double,
+        isMaximized: Bool
+    ) -> NSWindowHitTestResult {
+        let resizeBorderWidth: Double = 8.0
+        let titlebarHeight: Double = 38.0
+
+        if !isMaximized {
+            // Check resize borders around client bounds only when not maximized
+            let isLeft = localX < resizeBorderWidth
+            let isRight = localX >= width - resizeBorderWidth
+            let isTop = localY < resizeBorderWidth
+            let isBottom = localY >= height - resizeBorderWidth
+
+            if isTop && isLeft { return .topLeft }
+            if isTop && isRight { return .topRight }
+            if isBottom && isLeft { return .bottomLeft }
+            if isBottom && isRight { return .bottomRight }
+            if isLeft { return .left }
+            if isRight { return .right }
+            if isTop { return .top }
+            if isBottom { return .bottom }
+        }
+
+        if localY <= titlebarHeight {
+            // Traffic light buttons (Close: 12..26, Min: 32..46, Zoom: 52..66; Y: 12..26) are client area.
+            let btnTop = 12.0
+            let btnBottom = 26.0
+            if localY >= btnTop && localY <= btnBottom {
+                if localX >= 12.0 && localX <= 26.0 {
+                    return .client
+                } else if localX >= 32.0 && localX <= 46.0 {
+                    return .client
+                } else if localX >= 52.0 && localX <= 66.0 {
+                    return .client
+                }
+            }
+            return .caption
+        }
+
+        return .client
+    }
+
+    /// Backwards-compatible overload taking screen coordinates.
+    open func hitTest(screenPoint: NSPoint) -> NSWindowHitTestResult {
+        let clientPoint = NSPoint(x: screenPoint.x - frame.origin.x, y: screenPoint.y - frame.origin.y)
+        return hitTest(clientPoint: clientPoint)
+    }
+
+    /// Dispatches an event into the view responder chain.
+    open func sendEvent(_ event: NSEvent) {
+        guard let contentView else { return }
+        // Convert event location from window space to contentView local space
+        let localPoint = contentView.convert(event.locationInWindow, from: nil)
+        let localEvent = NSEvent(
+            type: event.type,
+            location: localPoint,
+            modifierFlags: event.modifierFlags,
+            timestamp: event.timestamp,
+            windowNumber: event.windowNumber,
+            characters: event.characters,
+            keyCode: event.keyCode,
+            deltaX: event.deltaX,
+            deltaY: event.deltaY
+        )
+
+        switch event.type {
+        case .leftMouseDown:
+            contentView.mouseDown(with: localEvent)
+        case .leftMouseUp:
+            contentView.mouseUp(with: localEvent)
+        case .mouseMoved:
+            contentView.mouseMoved(with: localEvent)
+        case .leftMouseDragged:
+            contentView.mouseDragged(with: localEvent)
+        case .scrollWheel:
+            contentView.scrollWheel(with: localEvent)
+        case .keyDown:
+            contentView.keyDown(with: localEvent)
+        case .keyUp:
+            contentView.keyUp(with: localEvent)
+        default:
+            break
+        }
+    }
+
+    #if canImport(WinSDK)
+    @MainActor private static var isClassRegistered: Bool = false
+
+    @MainActor
+    private static func registerWindowClassIfNeeded(hInstance: HINSTANCE?) {
+        guard !isClassRegistered else { return }
+        let className = "SAGCustomChromeWindowHostClass"
+        className.withCString(encodedAs: UTF16.self) { classPtr in
+            var wc = WNDCLASSEXW()
+            wc.cbSize = UINT(MemoryLayout<WNDCLASSEXW>.size)
+            wc.style = UINT(CS_HREDRAW | CS_VREDRAW)
+            wc.lpfnWndProc = { (hwnd, uMsg, wParam, lParam) -> LRESULT in
+                return NSWindow.handleWin32Message(hwnd: hwnd, uMsg: uMsg, wParam: wParam, lParam: lParam)
+            }
+            wc.hInstance = hInstance
+            wc.hCursor = LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: 32512)) // IDC_ARROW
+            wc.lpszClassName = classPtr
+            _ = RegisterClassExW(&wc)
+        }
+        isClassRegistered = true
+    }
+
+    private static func handleWin32Message(hwnd: HWND?, uMsg: UINT, wParam: WPARAM, lParam: LPARAM) -> LRESULT {
+        guard let hwnd else { return DefWindowProcW(nil, uMsg, wParam, lParam) }
+        
+        let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA)
+        guard ptr != 0 else {
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+        }
+        let window = Unmanaged<NSWindow>.fromOpaque(UnsafeRawPointer(bitPattern: Int(ptr))!).takeUnretainedValue()
+
+        switch uMsg {
+        #if canImport(WinSDK)
+        case UINT(WM_GETMINMAXINFO):
+            if window.styleMask.contains(.fullSizeContentView) {
+                let pMMI = UnsafeMutablePointer<MINMAXINFO>(bitPattern: Int(lParam))
+                if let pMMI {
+                    let hMonitor = MonitorFromWindow(hwnd, DWORD(MONITOR_DEFAULTTONEAREST))
+                    var mi = MONITORINFO()
+                    mi.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
+                    if GetMonitorInfoW(hMonitor, &mi) {
+                        pMMI.pointee.ptMaxPosition.x = mi.rcWork.left - mi.rcMonitor.left
+                        pMMI.pointee.ptMaxPosition.y = mi.rcWork.top - mi.rcMonitor.top
+                        pMMI.pointee.ptMaxSize.x = mi.rcWork.right - mi.rcWork.left
+                        pMMI.pointee.ptMaxSize.y = mi.rcWork.bottom - mi.rcWork.top
+                        return 0
+                    }
+                }
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+        #endif
+
+        case UINT(WM_ERASEBKGND):
+            // Returning 1 informs Windows that the background is completely handled by our Direct2D engine
+            return 1
+
+        case UINT(WM_NCCALCSIZE):
+            // Returning 0 removes the native title bar completely while keeping Aero Snap and shadows
+            if window.styleMask.contains(.fullSizeContentView) {
+                return 0
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_NCHITTEST):
+            if window.styleMask.contains(.fullSizeContentView) {
+                let screenX = Int32(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+                let screenY = Int32(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+                #if canImport(WinSDK)
+                var pt = POINT(x: screenX, y: screenY)
+                ScreenToClient(hwnd, &pt)
+                let clientPoint = NSPoint(x: Double(pt.x), y: Double(pt.y))
+                #else
+                let clientPoint = NSPoint(x: Double(screenX) - window.frame.origin.x, y: Double(screenY) - window.frame.origin.y)
+                #endif
+
+                // Si el cursor está sobre la zona de los semáforos, SIEMPRE devolver HTCLIENT para que lleguen los clicks normales
+                if clientPoint.y <= 38.0 && clientPoint.x <= 72.0 {
+                    return LRESULT(HTCLIENT)
+                }
+
+                let hit = window.hitTest(clientPoint: clientPoint)
+                switch hit {
+                case .caption: return LRESULT(HTCAPTION)
+                case .closeButton: return LRESULT(HTCLIENT)
+                case .minButton: return LRESULT(HTCLIENT)
+                case .maxButton: return LRESULT(HTCLIENT)
+                case .left: return LRESULT(HTLEFT)
+                case .right: return LRESULT(HTRIGHT)
+                case .top: return LRESULT(HTTOP)
+                case .bottom: return LRESULT(HTBOTTOM)
+                case .topLeft: return LRESULT(HTTOPLEFT)
+                case .topRight: return LRESULT(HTTOPRIGHT)
+                case .bottomLeft: return LRESULT(HTBOTTOMLEFT)
+                case .bottomRight: return LRESULT(HTBOTTOMRIGHT)
+                case .client: return LRESULT(HTCLIENT)
+                }
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_NCLBUTTONDBLCLK):
+            if wParam == WPARAM(HTCAPTION) {
+                window.zoom(nil)
+                return 0
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_LBUTTONDBLCLK):
+            let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+            let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+            // Si el doble click es en la barra de título (pero fuera de los semáforos), alternar zoom/maximizar
+            if y <= 38.0 && x > 72.0 {
+                window.zoom(nil)
+                return 0
+            }
+            let event = NSEvent(type: .leftMouseDown, location: NSPoint(x: x, y: y))
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_LBUTTONDOWN):
+            let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+            let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+
+            // Check if clicking on macOS traffic light buttons (Y: 12..26, Diameter: 14)
+            if y >= 12.0 && y <= 26.0 {
+                if x >= 12.0 && x <= 26.0 {
+                    window.close()
+                    return 0
+                } else if x >= 32.0 && x <= 46.0 {
+                    window.miniaturize(nil)
+                    return 0
+                } else if x >= 52.0 && x <= 66.0 {
+                    window.zoom(nil)
+                    return 0
+                }
+            }
+
+            let event = NSEvent(type: .leftMouseDown, location: NSPoint(x: x, y: y))
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_LBUTTONUP):
+            let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+            let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+            let event = NSEvent(type: .leftMouseUp, location: NSPoint(x: x, y: y))
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_MOUSEMOVE):
+            let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
+            let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+
+            // Check traffic light hover area: Y: 0..38, X: 0..72
+            let wasHovered = window.isTrafficLightHovered
+            let isHovered = (y <= 38.0 && x <= 72.0 && x >= 8.0)
+            if wasHovered != isHovered {
+                window.isTrafficLightHovered = isHovered
+                #if canImport(WinSDK)
+                InvalidateRect(hwnd, nil, false)
+                #endif
+            }
+
+            let isDragging = (wParam & WPARAM(MK_LBUTTON)) != 0
+            let event = NSEvent(
+                type: isDragging ? .leftMouseDragged : .mouseMoved,
+                location: NSPoint(x: x, y: y)
+            )
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_MOUSEWHEEL):
+            let delta = Double(Int16(truncatingIfNeeded: (wParam >> 16) & 0xFFFF)) / 120.0
+            let event = NSEvent(
+                type: .scrollWheel,
+                location: .zero,
+                deltaY: delta
+            )
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_KEYDOWN):
+            let event = NSEvent(type: .keyDown, location: .zero, keyCode: UInt16(wParam))
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_CHAR):
+            if let scalar = UnicodeScalar(UInt32(wParam)) {
+                let charStr = String(Character(scalar))
+                let event = NSEvent(type: .keyDown, location: .zero, characters: charStr, keyCode: UInt16(wParam))
+                window.sendEvent(event)
+            }
+            return 0
+
+        case UINT(WM_KEYUP):
+            let event = NSEvent(type: .keyUp, location: .zero, keyCode: UInt16(wParam))
+            window.sendEvent(event)
+            return 0
+
+        case UINT(WM_SIZE):
+            let newWidth = Double(lParam & 0xFFFF)
+            let newHeight = Double((lParam >> 16) & 0xFFFF)
+            // If window is minimized (wParam == SIZE_MINIMIZED, or size is 0), do not resize render target to 0
+            if wParam == 1 /* SIZE_MINIMIZED */ || newWidth <= 0 || newHeight <= 0 {
+                return 0
+            }
+            window.frame = NSRect(x: window.frame.origin.x, y: window.frame.origin.y, width: newWidth, height: newHeight)
+            let titlebarOffset: Double = window.styleMask.contains(.fullSizeContentView) ? 38.0 : 0.0
+            let contentHeight = max(0.0, newHeight - titlebarOffset)
+            window.contentView?.frame = NSRect(x: 0, y: titlebarOffset, width: newWidth, height: contentHeight)
+            window.contentView?.layout()
+            #if canImport(WinSDK)
+            if let rt = window.renderTarget {
+                rt.resize(size: NSSize(width: newWidth, height: newHeight))
+            } else {
+                window.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: NSSize(width: newWidth, height: newHeight))
+            }
+            #else
+            window.renderTarget?.resize(size: NSSize(width: newWidth, height: newHeight))
+            #endif
+            InvalidateRect(hwnd, nil, false)
+            return 0
+
+        case UINT(WM_ENTERSIZEMOVE):
+            return 0
+
+        case UINT(WM_EXITSIZEMOVE):
+            #if canImport(WinSDK)
+            ReleaseCapture()
+            InvalidateRect(hwnd, nil, false)
+            #endif
+            return 0
+
+        case UINT(WM_PAINT):
+            #if canImport(WinSDK)
+            if IsIconic(hwnd) {
+                var ps = PAINTSTRUCT()
+                BeginPaint(hwnd, &ps)
+                EndPaint(hwnd, &ps)
+                return 0
+            }
+            #endif
+            var ps = PAINTSTRUCT()
+            let hdc = BeginPaint(hwnd, &ps)
+            let dirtyRect = NSRect(
+                x: Double(ps.rcPaint.left),
+                y: Double(ps.rcPaint.top),
+                width: Double(ps.rcPaint.right - ps.rcPaint.left),
+                height: Double(ps.rcPaint.bottom - ps.rcPaint.top)
+            )
+            // Direct2D BeginDraw cycle
+            if let rt = window.renderTarget {
+                rt.beginDraw()
+                // Clear background to white by default to avoid transparency/black rendering
+                rt.clear(color: CGColor(red: 1.0, green: 1.0, blue: 1.0, alpha: 1.0))
+                
+                // Draw user hosted content
+                window.contentView?.draw(dirtyRect)
+
+                // Draw native macOS titlebar chrome overlay if window has standard titled/closable chrome
+                if window.styleMask.contains(.fullSizeContentView) || window.styleMask.contains(.titled) {
+                    let titlebarHeight: Double = 38.0
+                    let windowWidth = window.frame.size.width
+                    let titlebarBounds = WinCoreGraphics.CGRect(x: 0, y: 0, width: windowWidth, height: titlebarHeight)
+
+                    let cgContext = CGContext(bounds: WinCoreGraphics.CGRect(x: 0, y: 0, width: windowWidth, height: window.frame.size.height), renderTarget: rt)
+
+                    // 1. Titlebar background: macOS subtle translucent gray (0.96)
+                    cgContext.setFillColor(CGColor(red: 0.96, green: 0.96, blue: 0.96, alpha: 1.0))
+                    cgContext.fill(titlebarBounds)
+
+                    // 2. Titlebar bottom divider line (1 pt, 0.85)
+                    cgContext.setFillColor(CGColor(red: 0.85, green: 0.85, blue: 0.85, alpha: 1.0))
+                    cgContext.fill(WinCoreGraphics.CGRect(x: 0, y: titlebarHeight - 1.0, width: windowWidth, height: 1.0))
+
+                    // 3. Traffic lights buttons (macOS native coordinates: radius = 7, diameter = 14)
+                    let btnY: Double = 12.0
+                    let btnDiameter: Double = 14.0
+
+                    // Close (Red: RGB(255, 95, 87))
+                    cgContext.setFillColor(CGColor(red: 1.0, green: 0.37, blue: 0.34, alpha: 1.0))
+                    cgContext.fillEllipse(in: WinCoreGraphics.CGRect(x: 12.0, y: btnY, width: btnDiameter, height: btnDiameter))
+
+                    // Minimize (Yellow: RGB(254, 188, 46))
+                    cgContext.setFillColor(CGColor(red: 0.99, green: 0.74, blue: 0.18, alpha: 1.0))
+                    cgContext.fillEllipse(in: WinCoreGraphics.CGRect(x: 32.0, y: btnY, width: btnDiameter, height: btnDiameter))
+
+                    // Zoom / Maximize (Green: RGB(40, 201, 64))
+                    cgContext.setFillColor(CGColor(red: 0.16, green: 0.79, blue: 0.25, alpha: 1.0))
+                    cgContext.fillEllipse(in: WinCoreGraphics.CGRect(x: 52.0, y: btnY, width: btnDiameter, height: btnDiameter))
+
+                    // Hover Glyphs (Vector geometry inside traffic light buttons when hovered)
+                    if window.isTrafficLightHovered {
+                        // 1. Close glyph (✕): dark red / brown stroke
+                        cgContext.setFillColor(CGColor(red: 0.35, green: 0.05, blue: 0.05, alpha: 0.85))
+                        // Draw diagonal 'X' with two thin centered rects or pixel lines
+                        cgContext.fill(WinCoreGraphics.CGRect(x: 15.0, y: btnY + 3.0, width: 2.0, height: 2.0))
+                        cgContext.fill(WinCoreGraphics.CGRect(x: 21.0, y: btnY + 3.0, width: 2.0, height: 2.0))
+                        cgContext.fill(WinCoreGraphics.CGRect(x: 17.0, y: btnY + 5.0, width: 4.0, height: 4.0))
+                        cgContext.fill(WinCoreGraphics.CGRect(x: 15.0, y: btnY + 9.0, width: 2.0, height: 2.0))
+                        cgContext.fill(WinCoreGraphics.CGRect(x: 21.0, y: btnY + 9.0, width: 2.0, height: 2.0))
+
+                        // 2. Minimize glyph (−): dark yellow / brown horizontal bar
+                        cgContext.setFillColor(CGColor(red: 0.38, green: 0.25, blue: 0.05, alpha: 0.85))
+                        cgContext.fill(WinCoreGraphics.CGRect(x: 35.0, y: btnY + 6.0, width: 8.0, height: 2.0))
+
+                        // 3. Zoom glyph (⤢): dark green diagonal opposite triangles
+                        cgContext.setFillColor(CGColor(red: 0.05, green: 0.35, blue: 0.10, alpha: 0.85))
+                        cgContext.fill(WinCoreGraphics.CGRect(x: 55.0, y: btnY + 8.0, width: 4.0, height: 3.0))
+                        cgContext.fill(WinCoreGraphics.CGRect(x: 59.0, y: btnY + 3.0, width: 4.0, height: 3.0))
+                        cgContext.fill(WinCoreGraphics.CGRect(x: 57.0, y: btnY + 5.0, width: 4.0, height: 4.0))
+                    }
+
+                    // 4. Centered Title Text (DirectWrite Segoe UI Variable / SF Pro Display)
+                    if !window.title.isEmpty && window.titleVisibility == .visible {
+                        cgContext.setFillColor(CGColor(red: 0.2, green: 0.2, blue: 0.2, alpha: 1.0))
+                        let titleFont = CTFont(name: "Segoe UI Variable Display", size: 13.0)
+                        let line = CTLine(text: window.title, font: titleFont)
+                        let textX = max(76.0, (windowWidth - 200.0) / 2.0)
+                        line.draw(in: cgContext, at: WinCoreGraphics.CGPoint(x: textX, y: 11.0))
+                    }
+
+                    cgContext.flush()
+                }
+
+                // Direct2D EndDraw cycle & buffer presentation
+                let success = rt.endDraw()
+                #if canImport(WinSDK)
+                if !success {
+                    // Render target lost or failed, recreate on next frame
+                    let currentSize = NSSize(width: window.frame.size.width, height: window.frame.size.height)
+                    if currentSize.width > 0 && currentSize.height > 0 {
+                        window.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: currentSize)
+                    }
+                }
+                #endif
+            }
+            EndPaint(hwnd, &ps)
+            return 0
+
+        case UINT(WM_CLOSE):
+            window.close()
+            return 0
+
+        case UINT(WM_DESTROY):
+            window.renderTarget = nil
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0)
+            #if canImport(WinSDK)
+            NSApplication.shared.windows.removeAll { $0 === window }
+            if NSApplication.shared.windows.isEmpty {
+                PostQuitMessage(0)
+            }
+            #endif
+            return 0
+
+        default:
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+        }
+    }
+
+    private func createNativeWindow() {
+        let className = "SAGCustomChromeWindowHostClass"
+        let hInstance = GetModuleHandleW(nil)
+        NSWindow.registerWindowClassIfNeeded(hInstance: hInstance)
+        
+        var dwStyle: DWORD = DWORD(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME)
+        if styleMask.contains(.miniaturizable) {
+            dwStyle |= DWORD(WS_MINIMIZEBOX)
+        }
+        if styleMask.contains(.resizable) {
+            dwStyle |= DWORD(WS_MAXIMIZEBOX)
+        }
+
+        className.withCString(encodedAs: UTF16.self) { classPtr in
+            title.withCString(encodedAs: UTF16.self) { titlePtr in
+                let hwnd = CreateWindowExW(
+                    DWORD(WS_EX_APPWINDOW),
+                    classPtr,
+                    titlePtr,
+                    dwStyle,
+                    Int32(frame.origin.x),
+                    Int32(frame.origin.y),
+                    Int32(frame.size.width),
+                    Int32(frame.size.height),
+                    nil,
+                    nil,
+                    hInstance,
+                    nil
+                )
+                self.hwnd = hwnd
+
+                if let hwnd {
+                    let ptr = Int(bitPattern: Unmanaged.passUnretained(self).toOpaque())
+                    SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(ptr))
+                    // Initialize hardware Direct2D Native Render Target
+                    let initialSize = NSSize(width: Double(frame.size.width), height: Double(frame.size.height))
+                    self.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: initialSize)
+                }
+
+                if styleMask.contains(.fullSizeContentView) {
+                    var margins = MARGINS(cxLeftWidth: 1, cxRightWidth: 1, cyTopHeight: 1, cyBottomHeight: 1)
+                    DwmExtendFrameIntoClientArea(hwnd, &margins)
+                    SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
+                }
+            }
+        }
+    }
+    #endif
+}
+
