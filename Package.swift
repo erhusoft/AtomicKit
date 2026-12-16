@@ -2,34 +2,34 @@
 import PackageDescription
 
 let package = Package(
-    name: "WinAppKit",
+    name: "AtomicKit",
     platforms: [.macOS(.v13)],
     products: [
-        .library(name: "WinAppKit", targets: ["WinAppKit"]),
+        .library(name: "AtomicKit", targets: ["AtomicKit"]),
     ],
     dependencies: [
-        .package(path: "../CoreGraphics"),
-        .package(path: "../CoreText"),
+        .package(path: "../AtomicGraphics"),
+        .package(path: "../AtomicText"),
     ],
     targets: [
         .target(
-            name: "WinAppKit",
+            name: "AtomicKit",
             dependencies: [
-                .product(name: "WinCoreGraphics", package: "CoreGraphics"),
-                .product(name: "WinCoreText", package: "CoreText"),
+                .product(name: "AtomicGraphics", package: "AtomicGraphics"),
+                .product(name: "AtomicText", package: "AtomicText"),
             ],
             swiftSettings: [
                 .define("STANDALONE")
             ]
         ),
         .testTarget(
-            name: "WinAppKitNativeMacTests",
-            dependencies: ["WinAppKit"],
-            path: "Tests/WinAppKitNativeMacTests"
+            name: "AtomicKitNativeMacTests",
+            dependencies: ["AtomicKit"],
+            path: "Tests/AtomicKitNativeMacTests"
         ),
         .testTarget(
-            name: "WinAppKitTests",
-            dependencies: ["WinAppKit"],
+            name: "AtomicKitTests",
+            dependencies: ["AtomicKit"],
             swiftSettings: [
                 .define("STANDALONE")
             ]

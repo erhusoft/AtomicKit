@@ -1,6 +1,6 @@
 import Testing
-@testable import WinAppKit
-import WinCoreGraphics
+@testable import AtomicKit
+import AtomicGraphics
 
 /// The pure part of `NSWindow.hitTest`: which chrome region a client point falls in, given the window size and whether
 /// it is maximized. It does not depend on any native window.

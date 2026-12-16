@@ -1,5 +1,5 @@
 import Foundation
-import WinCoreGraphics
+import AtomicGraphics
 
 #if canImport(Darwin)
 import ObjectiveC

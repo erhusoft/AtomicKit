@@ -1,5 +1,5 @@
 import Foundation
-import WinCoreGraphics
+import AtomicGraphics
 #if canImport(WinSDK)
 import WinSDK
 #endif
@@ -178,7 +178,7 @@ open class NSWindow: NSResponder {
     }
 
     /// Mueve la ventana a la posición indicada (coordenadas de pantalla).
-    /// En macOS delega en el `MacWindowBridge` (ventana nativa creada por WinAppKit).
+    /// En macOS delega en el `MacWindowBridge` (ventana nativa creada por AtomicKit).
     /// En Windows usa `MoveWindow` de Win32.
     open func move(to point: NSPoint) {
         if let backend {
@@ -600,9 +600,9 @@ open class NSWindow: NSResponder {
                 if window.styleMask.contains(.fullSizeContentView) || window.styleMask.contains(.titled) {
                     let titlebarHeight: Double = 38.0
                     let windowWidth = window.frame.size.width
-                    let titlebarBounds = WinCoreGraphics.CGRect(x: 0, y: 0, width: windowWidth, height: titlebarHeight)
+                    let titlebarBounds = AtomicGraphics.CGRect(x: 0, y: 0, width: windowWidth, height: titlebarHeight)
 
-                    let cgContext = CGContext(bounds: WinCoreGraphics.CGRect(x: 0, y: 0, width: windowWidth, height: window.frame.size.height), renderTarget: rt)
+                    let cgContext = CGContext(bounds: AtomicGraphics.CGRect(x: 0, y: 0, width: windowWidth, height: window.frame.size.height), renderTarget: rt)
 
                     // 1. Titlebar background: macOS subtle translucent gray (0.96)
                     cgContext.setFillColor(CGColor(red: 0.96, green: 0.96, blue: 0.96, alpha: 1.0))
@@ -610,7 +610,7 @@ open class NSWindow: NSResponder {
 
                     // 2. Titlebar bottom divider line (1 pt, 0.85)
                     cgContext.setFillColor(CGColor(red: 0.85, green: 0.85, blue: 0.85, alpha: 1.0))
-                    cgContext.fill(WinCoreGraphics.CGRect(x: 0, y: titlebarHeight - 1.0, width: windowWidth, height: 1.0))
+                    cgContext.fill(AtomicGraphics.CGRect(x: 0, y: titlebarHeight - 1.0, width: windowWidth, height: 1.0))
 
                     // 3. Traffic lights buttons (macOS native coordinates: radius = 7, diameter = 14)
                     let btnY: Double = 12.0
@@ -618,36 +618,36 @@ open class NSWindow: NSResponder {
 
                     // Close (Red: RGB(255, 95, 87))
                     cgContext.setFillColor(CGColor(red: 1.0, green: 0.37, blue: 0.34, alpha: 1.0))
-                    cgContext.fillEllipse(in: WinCoreGraphics.CGRect(x: 12.0, y: btnY, width: btnDiameter, height: btnDiameter))
+                    cgContext.fillEllipse(in: AtomicGraphics.CGRect(x: 12.0, y: btnY, width: btnDiameter, height: btnDiameter))
 
                     // Minimize (Yellow: RGB(254, 188, 46))
                     cgContext.setFillColor(CGColor(red: 0.99, green: 0.74, blue: 0.18, alpha: 1.0))
-                    cgContext.fillEllipse(in: WinCoreGraphics.CGRect(x: 32.0, y: btnY, width: btnDiameter, height: btnDiameter))
+                    cgContext.fillEllipse(in: AtomicGraphics.CGRect(x: 32.0, y: btnY, width: btnDiameter, height: btnDiameter))
 
                     // Zoom / Maximize (Green: RGB(40, 201, 64))
                     cgContext.setFillColor(CGColor(red: 0.16, green: 0.79, blue: 0.25, alpha: 1.0))
-                    cgContext.fillEllipse(in: WinCoreGraphics.CGRect(x: 52.0, y: btnY, width: btnDiameter, height: btnDiameter))
+                    cgContext.fillEllipse(in: AtomicGraphics.CGRect(x: 52.0, y: btnY, width: btnDiameter, height: btnDiameter))
 
                     // Hover Glyphs (Vector geometry inside traffic light buttons when hovered)
                     if window.isTrafficLightHovered {
                         // 1. Close glyph (✕): dark red / brown stroke
                         cgContext.setFillColor(CGColor(red: 0.35, green: 0.05, blue: 0.05, alpha: 0.85))
                         // Draw diagonal 'X' with two thin centered rects or pixel lines
-                        cgContext.fill(WinCoreGraphics.CGRect(x: 15.0, y: btnY + 3.0, width: 2.0, height: 2.0))
-                        cgContext.fill(WinCoreGraphics.CGRect(x: 21.0, y: btnY + 3.0, width: 2.0, height: 2.0))
-                        cgContext.fill(WinCoreGraphics.CGRect(x: 17.0, y: btnY + 5.0, width: 4.0, height: 4.0))
-                        cgContext.fill(WinCoreGraphics.CGRect(x: 15.0, y: btnY + 9.0, width: 2.0, height: 2.0))
-                        cgContext.fill(WinCoreGraphics.CGRect(x: 21.0, y: btnY + 9.0, width: 2.0, height: 2.0))
+                        cgContext.fill(AtomicGraphics.CGRect(x: 15.0, y: btnY + 3.0, width: 2.0, height: 2.0))
+                        cgContext.fill(AtomicGraphics.CGRect(x: 21.0, y: btnY + 3.0, width: 2.0, height: 2.0))
+                        cgContext.fill(AtomicGraphics.CGRect(x: 17.0, y: btnY + 5.0, width: 4.0, height: 4.0))
+                        cgContext.fill(AtomicGraphics.CGRect(x: 15.0, y: btnY + 9.0, width: 2.0, height: 2.0))
+                        cgContext.fill(AtomicGraphics.CGRect(x: 21.0, y: btnY + 9.0, width: 2.0, height: 2.0))
 
                         // 2. Minimize glyph (−): dark yellow / brown horizontal bar
                         cgContext.setFillColor(CGColor(red: 0.38, green: 0.25, blue: 0.05, alpha: 0.85))
-                        cgContext.fill(WinCoreGraphics.CGRect(x: 35.0, y: btnY + 6.0, width: 8.0, height: 2.0))
+                        cgContext.fill(AtomicGraphics.CGRect(x: 35.0, y: btnY + 6.0, width: 8.0, height: 2.0))
 
                         // 3. Zoom glyph (⤢): dark green diagonal opposite triangles
                         cgContext.setFillColor(CGColor(red: 0.05, green: 0.35, blue: 0.10, alpha: 0.85))
-                        cgContext.fill(WinCoreGraphics.CGRect(x: 55.0, y: btnY + 8.0, width: 4.0, height: 3.0))
-                        cgContext.fill(WinCoreGraphics.CGRect(x: 59.0, y: btnY + 3.0, width: 4.0, height: 3.0))
-                        cgContext.fill(WinCoreGraphics.CGRect(x: 57.0, y: btnY + 5.0, width: 4.0, height: 4.0))
+                        cgContext.fill(AtomicGraphics.CGRect(x: 55.0, y: btnY + 8.0, width: 4.0, height: 3.0))
+                        cgContext.fill(AtomicGraphics.CGRect(x: 59.0, y: btnY + 3.0, width: 4.0, height: 3.0))
+                        cgContext.fill(AtomicGraphics.CGRect(x: 57.0, y: btnY + 5.0, width: 4.0, height: 4.0))
                     }
 
                     // 4. Centered Title Text (DirectWrite Segoe UI Variable / SF Pro Display)
@@ -656,7 +656,7 @@ open class NSWindow: NSResponder {
                         let titleFont = CTFont(name: "Segoe UI Variable Display", size: 13.0)
                         let line = CTLine(text: window.title, font: titleFont)
                         let textX = max(76.0, (windowWidth - 200.0) / 2.0)
-                        line.draw(in: cgContext, at: WinCoreGraphics.CGPoint(x: textX, y: 11.0))
+                        line.draw(in: cgContext, at: AtomicGraphics.CGPoint(x: textX, y: 11.0))
                     }
 
                     cgContext.flush()

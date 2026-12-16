@@ -1,5 +1,5 @@
 import Foundation
-import WinCoreGraphics
+import AtomicGraphics
 
 /// The surface operations that a window hands to its platform backend.
 ///

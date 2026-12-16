@@ -1,32 +1,32 @@
 #if canImport(Darwin)
 import Testing
 import Foundation
-import WinAppKit
-import WinCoreGraphics
+import AtomicKit
+import AtomicGraphics
 import CoreFoundation
 import class CoreGraphics.CGImage
 import class AppKit.NSApplication
 import class AppKit.NSColor
 
 /// Native AppKit integration for macOS only: it needs the real `NSWindow` and bitmap of AppKit. It is kept out of the
-/// headless suite (`WinAppKitTests`), which does not depend on any native framework.
-@Suite("WinAppKitNativeMac", .serialized)
-struct WinAppKitNativeMacTests {
+/// headless suite (`AtomicKitTests`), which does not depend on any native framework.
+@Suite("AtomicKitNativeMac", .serialized)
+struct AtomicKitNativeMacTests {
 @Test
 @MainActor
 func testMacNativeWindowControlLifecycle() {
-    let title = "WinAppKitIntegration-\(UUID().uuidString)"
-    let window = WinAppKit.NSWindow(
+    let title = "AtomicKitIntegration-\(UUID().uuidString)"
+    let window = AtomicKit.NSWindow(
         contentRect: NSRect(x: 100, y: 100, width: 480, height: 320),
         styleMask: [.titled, .closable, .resizable, .miniaturizable]
     )
     window.title = title
-    window.contentView = WinAppKit.NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 320))
+    window.contentView = AtomicKit.NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 320))
     defer { window.close() }
 
     window.makeKeyAndOrderFront(nil)
     guard let nativeWindow = AppKit.NSApplication.shared.windows.first(where: { $0.title == title }) else {
-        Issue.record("The WinAppKit bridge did not create its native NSWindow")
+        Issue.record("The AtomicKit bridge did not create its native NSWindow")
         return
     }
 

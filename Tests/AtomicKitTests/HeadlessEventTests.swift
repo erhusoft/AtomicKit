@@ -1,7 +1,7 @@
 import Testing
-@testable import WinAppKit
-@_spi(NativeWindowDrag) import WinAppKit
-import WinCoreGraphics
+@testable import AtomicKit
+@_spi(NativeWindowDrag) import AtomicKit
+import AtomicGraphics
 
 /// Event dispatch of `NSWindow.sendEvent(_:)` and the native drag request, checked without any native window.
 @MainActor

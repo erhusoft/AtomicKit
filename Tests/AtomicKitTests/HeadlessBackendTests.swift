@@ -1,6 +1,6 @@
 import Testing
-import WinAppKit
-import WinCoreGraphics
+import AtomicKit
+import AtomicGraphics
 
 /// Behaviour of the headless window backend: the window forwards its surface operations to the backend and does not
 /// touch any native window, so these tests run the same on macOS and Windows.
@@ -10,12 +10,12 @@ struct HeadlessBackendTests {
     private func makeWindow(
         width: Double = 480,
         height: Double = 320
-    ) -> (WinAppKit.NSWindow, WinAppKit.HeadlessWindowBackend) {
-        let window = WinAppKit.NSWindow(
-            contentRect: WinCoreGraphics.CGRect(x: 100, y: 100, width: width, height: height),
+    ) -> (AtomicKit.NSWindow, AtomicKit.HeadlessWindowBackend) {
+        let window = AtomicKit.NSWindow(
+            contentRect: AtomicGraphics.CGRect(x: 100, y: 100, width: width, height: height),
             styleMask: [.titled, .closable, .resizable, .miniaturizable]
         )
-        let backend = WinAppKit.HeadlessWindowBackend()
+        let backend = AtomicKit.HeadlessWindowBackend()
         window.backend = backend
         return (window, backend)
     }
@@ -36,10 +36,10 @@ struct HeadlessBackendTests {
     func setContentSizeClampsToMinimumBeforeRecording() {
         let (window, backend) = makeWindow()
 
-        window.setContentSize(WinCoreGraphics.CGSize(width: 100, height: 100))
+        window.setContentSize(AtomicGraphics.CGSize(width: 100, height: 100))
 
-        #expect(backend.operations == [.setContentSize(WinCoreGraphics.CGSize(width: 240, height: 180))])
-        #expect(window.frame.size == WinCoreGraphics.CGSize(width: 240, height: 180))
+        #expect(backend.operations == [.setContentSize(AtomicGraphics.CGSize(width: 240, height: 180))])
+        #expect(window.frame.size == AtomicGraphics.CGSize(width: 240, height: 180))
         window.close()
     }
 
@@ -48,28 +48,28 @@ struct HeadlessBackendTests {
         let (window, backend) = makeWindow()
         window.makeKeyAndOrderFront(nil)
 
-        window.move(to: WinCoreGraphics.CGPoint(x: 20, y: 30))
+        window.move(to: AtomicGraphics.CGPoint(x: 20, y: 30))
         window.miniaturize(nil)
         window.zoom(nil)
         window.close()
 
         #expect(backend.operations == [
             .present,
-            .move(WinCoreGraphics.CGPoint(x: 20, y: 30)),
+            .move(AtomicGraphics.CGPoint(x: 20, y: 30)),
             .miniaturize,
             .zoom,
             .close,
         ])
-        #expect(!WinAppKit.NSApplication.shared.windows.contains { $0 === window })
+        #expect(!AtomicKit.NSApplication.shared.windows.contains { $0 === window })
     }
 
     @Test
     func moveIsRecordedEvenBeforeTheWindowIsShown() {
         let (window, backend) = makeWindow()
 
-        window.move(to: WinCoreGraphics.CGPoint(x: 5, y: 5))
+        window.move(to: AtomicGraphics.CGPoint(x: 5, y: 5))
 
-        #expect(backend.operations == [.move(WinCoreGraphics.CGPoint(x: 5, y: 5))])
+        #expect(backend.operations == [.move(AtomicGraphics.CGPoint(x: 5, y: 5))])
         window.close()
     }
 }

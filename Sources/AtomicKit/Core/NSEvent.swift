@@ -1,19 +1,19 @@
 import Foundation
-import WinCoreGraphics
+import AtomicGraphics
 #if canImport(WinSDK)
 import WinSDK
 #endif
 
 import Foundation
-@_exported import WinCoreGraphics
-@_exported import WinCoreText
+@_exported import AtomicGraphics
+@_exported import AtomicText
 #if canImport(WinSDK)
 import WinSDK
 #endif
 
-public typealias NSRect = WinCoreGraphics.CGRect
-public typealias NSPoint = WinCoreGraphics.CGPoint
-public typealias NSSize = WinCoreGraphics.CGSize
+public typealias NSRect = AtomicGraphics.CGRect
+public typealias NSPoint = AtomicGraphics.CGPoint
+public typealias NSSize = AtomicGraphics.CGSize
 
 public typealias TimeInterval = Foundation.TimeInterval
 

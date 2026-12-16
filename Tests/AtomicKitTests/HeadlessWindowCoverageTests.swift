@@ -1,6 +1,6 @@
 import Testing
-import WinAppKit
-import WinCoreGraphics
+import AtomicKit
+import AtomicGraphics
 
 /// Direct checks of `NSWindow` behaviour that the headless suite did not cover yet: key-window handling, hiding,
 /// the maximum size and the content view frame. Each test starts from an empty application window list.
@@ -8,19 +8,19 @@ import WinCoreGraphics
 @Suite("HeadlessWindowCoverage", .serialized)
 struct HeadlessWindowCoverageTests {
     private func resetApplicationWindows() {
-        for window in WinAppKit.NSApplication.shared.windows {
+        for window in AtomicKit.NSApplication.shared.windows {
             window.close()
         }
     }
 
     private func makeWindow(
-        styleMask: WinAppKit.NSWindowStyleMask = [.titled, .closable, .resizable, .miniaturizable]
-    ) -> (WinAppKit.NSWindow, WinAppKit.HeadlessWindowBackend) {
-        let window = WinAppKit.NSWindow(
-            contentRect: WinCoreGraphics.CGRect(x: 100, y: 100, width: 480, height: 320),
+        styleMask: AtomicKit.NSWindowStyleMask = [.titled, .closable, .resizable, .miniaturizable]
+    ) -> (AtomicKit.NSWindow, AtomicKit.HeadlessWindowBackend) {
+        let window = AtomicKit.NSWindow(
+            contentRect: AtomicGraphics.CGRect(x: 100, y: 100, width: 480, height: 320),
             styleMask: styleMask
         )
-        let backend = WinAppKit.HeadlessWindowBackend()
+        let backend = AtomicKit.HeadlessWindowBackend()
         window.backend = backend
         return (window, backend)
     }
@@ -38,7 +38,7 @@ struct HeadlessWindowCoverageTests {
 
         #expect(second.isKeyWindow)
         #expect(!first.isKeyWindow)
-        #expect(WinAppKit.NSApplication.shared.keyWindow === second)
+        #expect(AtomicKit.NSApplication.shared.keyWindow === second)
         first.close()
         second.close()
     }
@@ -56,7 +56,7 @@ struct HeadlessWindowCoverageTests {
         #expect(!second.isVisible)
         #expect(!second.isKeyWindow)
         #expect(first.isKeyWindow)
-        #expect(WinAppKit.NSApplication.shared.keyWindow === first)
+        #expect(AtomicKit.NSApplication.shared.keyWindow === first)
         first.close()
         second.close()
     }
@@ -65,12 +65,12 @@ struct HeadlessWindowCoverageTests {
     func setContentSizeClampsToMaximumSize() {
         resetApplicationWindows()
         let (window, backend) = makeWindow()
-        window.maxSize = WinCoreGraphics.CGSize(width: 400, height: 300)
+        window.maxSize = AtomicGraphics.CGSize(width: 400, height: 300)
 
-        window.setContentSize(WinCoreGraphics.CGSize(width: 1000, height: 1000))
+        window.setContentSize(AtomicGraphics.CGSize(width: 1000, height: 1000))
 
-        #expect(backend.operations == [.setContentSize(WinCoreGraphics.CGSize(width: 400, height: 300))])
-        #expect(window.frame.size == WinCoreGraphics.CGSize(width: 400, height: 300))
+        #expect(backend.operations == [.setContentSize(AtomicGraphics.CGSize(width: 400, height: 300))])
+        #expect(window.frame.size == AtomicGraphics.CGSize(width: 400, height: 300))
         window.close()
     }
 
@@ -78,11 +78,11 @@ struct HeadlessWindowCoverageTests {
     func contentViewFillsTheWindowWithoutFullSizeContent() {
         resetApplicationWindows()
         let (window, _) = makeWindow(styleMask: [.titled, .closable])
-        let view = WinAppKit.NSView(frame: WinCoreGraphics.CGRect(x: 0, y: 0, width: 1, height: 1))
+        let view = AtomicKit.NSView(frame: AtomicGraphics.CGRect(x: 0, y: 0, width: 1, height: 1))
 
         window.contentView = view
 
-        #expect(view.frame == WinCoreGraphics.CGRect(x: 0, y: 0, width: 480, height: 320))
+        #expect(view.frame == AtomicGraphics.CGRect(x: 0, y: 0, width: 480, height: 320))
         #expect(view.window === window)
         window.close()
     }
@@ -90,19 +90,19 @@ struct HeadlessWindowCoverageTests {
     @Test
     func initStoresTheConfigurationAndRegistersTheWindow() {
         resetApplicationWindows()
-        let window = WinAppKit.NSWindow(
-            contentRect: WinCoreGraphics.CGRect(x: 10, y: 20, width: 300, height: 200),
+        let window = AtomicKit.NSWindow(
+            contentRect: AtomicGraphics.CGRect(x: 10, y: 20, width: 300, height: 200),
             styleMask: [.titled, .closable],
             backing: .buffered
         )
 
-        #expect(window.frame == WinCoreGraphics.CGRect(x: 10, y: 20, width: 300, height: 200))
+        #expect(window.frame == AtomicGraphics.CGRect(x: 10, y: 20, width: 300, height: 200))
         #expect(window.styleMask == [.titled, .closable])
         #expect(window.backingType == .buffered)
         #expect(window.title == "")
         #expect(!window.isVisible)
         #expect(window.backend == nil)
-        #expect(WinAppKit.NSApplication.shared.windows.contains { $0 === window })
+        #expect(AtomicKit.NSApplication.shared.windows.contains { $0 === window })
         window.close()
     }
 
@@ -116,18 +116,18 @@ struct HeadlessWindowCoverageTests {
 
         window.close()
         #expect(backend.operations.last == .close)
-        #expect(!WinAppKit.NSApplication.shared.windows.contains { $0 === window })
+        #expect(!AtomicKit.NSApplication.shared.windows.contains { $0 === window })
     }
 
     @Test
     func contentViewStartsBelowTheTitlebarWithFullSizeContent() {
         resetApplicationWindows()
         let (window, _) = makeWindow(styleMask: [.titled, .closable, .fullSizeContentView])
-        let view = WinAppKit.NSView(frame: WinCoreGraphics.CGRect(x: 0, y: 0, width: 1, height: 1))
+        let view = AtomicKit.NSView(frame: AtomicGraphics.CGRect(x: 0, y: 0, width: 1, height: 1))
 
         window.contentView = view
 
-        #expect(view.frame == WinCoreGraphics.CGRect(x: 0, y: 38, width: 480, height: 282))
+        #expect(view.frame == AtomicGraphics.CGRect(x: 0, y: 38, width: 480, height: 282))
         window.close()
     }
 }

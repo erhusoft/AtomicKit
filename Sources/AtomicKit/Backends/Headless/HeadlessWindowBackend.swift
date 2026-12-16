@@ -1,5 +1,5 @@
 import Foundation
-import WinCoreGraphics
+import AtomicGraphics
 
 /// A window backend that records the surface operations it receives instead of drawing anything.
 ///
