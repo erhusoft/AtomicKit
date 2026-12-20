@@ -170,6 +170,18 @@ open class NSToolbar {
     }
 
     #if canImport(AppKit)
+    /// Returns a read-only `AtomicKit.NSToolbar` snapshot wrapping a native `AppKit.NSToolbar`.
+    public static func fromNative(_ native: AppKit.NSToolbar) -> NSToolbar {
+        let toolbar = NSToolbar(identifier: native.identifier, headless: true)
+        toolbar.items = native.items.map { nativeItem in
+            let item = NSToolbarItem(itemIdentifier: kitIdentifier(for: nativeItem.itemIdentifier))
+            item.label = nativeItem.label
+            item.view = nativeItem.view
+            return item
+        }
+        return toolbar
+    }
+
     /// Returns the underlying native `AppKit.NSToolbar` on macOS (creating it on demand).
     public var nativeToolbar: AppKit.NSToolbar {
         ensureNativeToolbar()

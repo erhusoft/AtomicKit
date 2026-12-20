@@ -1,5 +1,8 @@
 import Foundation
 import AtomicGraphics
+#if canImport(AppKit)
+import AppKit
+#endif
 #if canImport(WinSDK)
 import WinSDK
 #endif
@@ -25,13 +28,75 @@ public final class NSApplication {
         public static let cancel = ModalResponse(rawValue: 0)
     }
 
+    public enum ActivationPolicy: Int, Sendable, Equatable {
+        case regular = 0
+        case accessory = 1
+        case prohibited = 2
+    }
+
     public static let shared = NSApplication()
     public weak var delegate: (any NSApplicationDelegate)?
     public private(set) var isRunning: Bool = false
+    public private(set) var activationPolicy: ActivationPolicy = .regular
     public internal(set) var windows: [NSWindow] = []
     public internal(set) var keyWindow: NSWindow?
 
     private init() {}
+
+    @discardableResult
+    public func setActivationPolicy(_ policy: ActivationPolicy) -> Bool {
+        self.activationPolicy = policy
+        #if canImport(AppKit)
+        let nativePolicy: AppKit.NSApplication.ActivationPolicy
+        switch policy {
+        case .regular: nativePolicy = .regular
+        case .accessory: nativePolicy = .accessory
+        case .prohibited: nativePolicy = .prohibited
+        }
+        return AppKit.NSApplication.shared.setActivationPolicy(nativePolicy)
+        #else
+        return true
+        #endif
+    }
+
+    public func activate(ignoringOtherApps flag: Bool) {
+        #if canImport(AppKit)
+        AppKit.NSApplication.shared.activate(ignoringOtherApps: flag)
+        #endif
+    }
+
+    /// Closes the active window (AtomicKit or native AppKit fallback on macOS).
+    public func closeActiveWindow() {
+        if let window = keyWindow ?? windows.first {
+            window.close()
+            return
+        }
+        #if canImport(AppKit)
+        (AppKit.NSApplication.shared.keyWindow ?? AppKit.NSApplication.shared.windows.first)?.close()
+        #endif
+    }
+
+    /// Miniaturizes the active window (AtomicKit or native AppKit fallback on macOS).
+    public func miniaturizeActiveWindow() {
+        if let window = keyWindow ?? windows.first {
+            window.miniaturize(nil)
+            return
+        }
+        #if canImport(AppKit)
+        (AppKit.NSApplication.shared.keyWindow ?? AppKit.NSApplication.shared.windows.first)?.miniaturize(nil)
+        #endif
+    }
+
+    /// Zooms the active window (AtomicKit or native AppKit fallback on macOS).
+    public func zoomActiveWindow() {
+        if let window = keyWindow ?? windows.first {
+            window.zoom(nil)
+            return
+        }
+        #if canImport(AppKit)
+        (AppKit.NSApplication.shared.keyWindow ?? AppKit.NSApplication.shared.windows.first)?.zoom(nil)
+        #endif
+    }
 
     public func run() {
         self.isRunning = true

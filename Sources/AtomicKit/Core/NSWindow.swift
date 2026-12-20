@@ -1,5 +1,8 @@
 import Foundation
 import AtomicGraphics
+#if canImport(AppKit)
+import AppKit
+#endif
 #if canImport(WinSDK)
 import WinSDK
 #endif
@@ -11,20 +14,224 @@ public enum TitleVisibility: Sendable {
     case hidden
 }
 
+#if canImport(AppKit)
+/// Lightweight `AtomicKit.NSView` proxy around an `AppKit.NSView` so callers can read `bounds` and call `layout()`.
+@MainActor
+private final class _NativeAppKitViewProxy: NSView {
+    unowned let nativeView: AppKit.NSView
+
+    init(nativeView: AppKit.NSView) {
+        self.nativeView = nativeView
+        super.init(frame: NSRect(
+            x: Double(nativeView.frame.origin.x),
+            y: Double(nativeView.frame.origin.y),
+            width: Double(nativeView.frame.size.width),
+            height: Double(nativeView.frame.size.height)
+        ))
+    }
+
+    override var bounds: NSRect {
+        let b = nativeView.bounds
+        return NSRect(x: Double(b.origin.x), y: Double(b.origin.y), width: Double(b.size.width), height: Double(b.size.height))
+    }
+
+    override func layout() {
+        nativeView.layout()
+    }
+}
+#endif
+
 /// A window surface backed by an `HWND` in Win32 (`AppKit.NSWindow`).
 open class NSWindow: NSResponder {
-    public var frame: NSRect
-    public var title: String = ""
+    private var _frame: NSRect
+    private var _title: String = ""
+    private var _styleMask: NSWindowStyleMask
+    private var _titlebarAppearsTransparent: Bool = false
+    private var _titleVisibility: TitleVisibility = .visible
+    private var _toolbarStyle: NSWindowToolbarStyle = .automatic
+    private var _isMovableByWindowBackground: Bool = false
+    private var _isReleasedWhenClosed: Bool = true
+    private var _toolbar: NSToolbar?
+
+    public var frame: NSRect {
+        get {
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow {
+                let f = native.frame
+                return NSRect(x: Double(f.origin.x), y: Double(f.origin.y), width: Double(f.size.width), height: Double(f.size.height))
+            }
+            #endif
+            return _frame
+        }
+        set {
+            _frame = newValue
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow {
+                native.setFrame(AppKit.NSRect(x: newValue.origin.x, y: newValue.origin.y, width: newValue.size.width, height: newValue.size.height), display: true)
+            }
+            #endif
+        }
+    }
+
+    public var title: String {
+        get {
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow { return native.title }
+            #endif
+            return _title
+        }
+        set {
+            _title = newValue
+            #if canImport(AppKit)
+            nativeAppKitWindow?.title = newValue
+            #endif
+        }
+    }
+
     public var isVisible: Bool = false
-    public var styleMask: NSWindowStyleMask
+
+    public var styleMask: NSWindowStyleMask {
+        get {
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow { return Self.kitStyleMask(from: native.styleMask) }
+            #endif
+            return _styleMask
+        }
+        set {
+            _styleMask = newValue
+            #if canImport(AppKit)
+            nativeAppKitWindow?.styleMask = Self.nativeStyleMask(from: newValue)
+            #endif
+        }
+    }
+
     public var backingType: NSBackingStoreType
-    
-    public var titlebarAppearsTransparent: Bool = false
-    public var titleVisibility: TitleVisibility = .visible
-    public var toolbarStyle: NSWindowToolbarStyle = .automatic
-    public var isMovableByWindowBackground: Bool = false
-    public var isReleasedWhenClosed: Bool = true
-    public var toolbar: NSToolbar?
+
+    public var titlebarAppearsTransparent: Bool {
+        get {
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow { return native.titlebarAppearsTransparent }
+            #endif
+            return _titlebarAppearsTransparent
+        }
+        set {
+            _titlebarAppearsTransparent = newValue
+            #if canImport(AppKit)
+            nativeAppKitWindow?.titlebarAppearsTransparent = newValue
+            #endif
+        }
+    }
+
+    public var titleVisibility: TitleVisibility {
+        get {
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow { return native.titleVisibility == .hidden ? .hidden : .visible }
+            #endif
+            return _titleVisibility
+        }
+        set {
+            _titleVisibility = newValue
+            #if canImport(AppKit)
+            nativeAppKitWindow?.titleVisibility = newValue == .hidden ? .hidden : .visible
+            #endif
+        }
+    }
+
+    public var toolbarStyle: NSWindowToolbarStyle {
+        get {
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow {
+                switch native.toolbarStyle {
+                case .automatic: return .automatic
+                case .expanded: return .expanded
+                case .preference: return .preference
+                case .unified: return .unified
+                case .unifiedCompact: return .unifiedCompact
+                @unknown default: return .automatic
+                }
+            }
+            #endif
+            return _toolbarStyle
+        }
+        set {
+            _toolbarStyle = newValue
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow {
+                switch newValue {
+                case .automatic: native.toolbarStyle = .automatic
+                case .expanded: native.toolbarStyle = .expanded
+                case .preference: native.toolbarStyle = .preference
+                case .unified: native.toolbarStyle = .unified
+                case .unifiedCompact: native.toolbarStyle = .unifiedCompact
+                }
+            }
+            #endif
+        }
+    }
+
+    public var isMovableByWindowBackground: Bool {
+        get {
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow { return native.isMovableByWindowBackground }
+            #endif
+            return _isMovableByWindowBackground
+        }
+        set {
+            _isMovableByWindowBackground = newValue
+            #if canImport(AppKit)
+            nativeAppKitWindow?.isMovableByWindowBackground = newValue
+            #endif
+        }
+    }
+
+    public var isReleasedWhenClosed: Bool {
+        get {
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow { return native.isReleasedWhenClosed }
+            #endif
+            return _isReleasedWhenClosed
+        }
+        set {
+            _isReleasedWhenClosed = newValue
+            #if canImport(AppKit)
+            nativeAppKitWindow?.isReleasedWhenClosed = newValue
+            #endif
+        }
+    }
+
+    public var toolbar: NSToolbar? {
+        get {
+            #if canImport(AppKit)
+            if let nativeToolbar = nativeAppKitWindow?.toolbar {
+                return NSToolbar.fromNative(nativeToolbar)
+            }
+            #endif
+            return _toolbar
+        }
+        set {
+            _toolbar = newValue
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow {
+                if let newValue {
+                    newValue.attach(toNativeWindow: native)
+                } else {
+                    native.toolbar = nil
+                }
+            }
+            #endif
+        }
+    }
+
+    public var contentLayoutRect: NSRect {
+        #if canImport(AppKit)
+        if let native = nativeAppKitWindow {
+            let r = native.contentLayoutRect
+            return NSRect(x: Double(r.origin.x), y: Double(r.origin.y), width: Double(r.size.width), height: Double(r.size.height))
+        }
+        #endif
+        return NSRect(origin: .zero, size: frame.size)
+    }
+
     public var minSize: NSSize = NSSize(width: 240, height: 180)
     public var maxSize: NSSize = NSSize(width: 10000, height: 10000)
 
@@ -40,6 +247,11 @@ open class NSWindow: NSResponder {
 
     #if canImport(Darwin)
     public private(set) var macBridge: MacWindowBridge?
+    #endif
+
+    #if canImport(AppKit)
+    /// Underlying native `AppKit.NSWindow` when hosting a native `AppKit.NSView` (e.g. `NSHostingView`) on macOS.
+    public internal(set) var nativeAppKitWindow: AppKit.NSWindow?
     #endif
 
     /// Optional backend that receives the surface operations. When set, the window does not touch any native window.
@@ -71,8 +283,8 @@ open class NSWindow: NSResponder {
         backing: NSBackingStoreType = .buffered,
         defer flag: Bool = false
     ) {
-        self.frame = contentRect
-        self.styleMask = styleMask
+        self._frame = contentRect
+        self._styleMask = styleMask
         self.backingType = backing
         super.init()
         NSApplication.shared.windows.append(self)
@@ -80,6 +292,83 @@ open class NSWindow: NSResponder {
         createNativeWindow()
         #endif
     }
+
+    /// Installs a native platform view (such as `NSHostingView` on macOS or `AtomicKit.NSView`) as this window's content.
+    open func setNativeContentView(_ view: AnyObject) {
+        if let kitView = view as? NSView {
+            self.contentView = kitView
+            return
+        }
+        #if canImport(AppKit)
+        guard let nsView = view as? AppKit.NSView else { return }
+        let native = ensureNativeAppKitWindow()
+        native.contentView = nsView
+        self.contentView = _NativeAppKitViewProxy(nativeView: nsView)
+        #endif
+    }
+
+    /// Centers the window on screen.
+    open func center() {
+        #if canImport(AppKit)
+        nativeAppKitWindow?.center()
+        #endif
+    }
+
+    #if canImport(AppKit)
+    @discardableResult
+    open func ensureNativeAppKitWindow() -> AppKit.NSWindow {
+        if let existing = nativeAppKitWindow { return existing }
+        let rect = AppKit.NSRect(x: _frame.origin.x, y: _frame.origin.y, width: _frame.size.width, height: _frame.size.height)
+        let native = AppKit.NSWindow(
+            contentRect: rect,
+            styleMask: Self.nativeStyleMask(from: _styleMask),
+            backing: .buffered,
+            defer: false
+        )
+        native.title = _title
+        native.titlebarAppearsTransparent = _titlebarAppearsTransparent
+        native.titleVisibility = _titleVisibility == .hidden ? .hidden : .visible
+        native.isMovableByWindowBackground = _isMovableByWindowBackground
+        native.isReleasedWhenClosed = _isReleasedWhenClosed
+        switch _toolbarStyle {
+        case .automatic: native.toolbarStyle = .automatic
+        case .expanded: native.toolbarStyle = .expanded
+        case .preference: native.toolbarStyle = .preference
+        case .unified: native.toolbarStyle = .unified
+        case .unifiedCompact: native.toolbarStyle = .unifiedCompact
+        }
+        self.nativeAppKitWindow = native
+        return native
+    }
+
+    static func nativeStyleMask(from mask: NSWindowStyleMask) -> AppKit.NSWindow.StyleMask {
+        var result: AppKit.NSWindow.StyleMask = []
+        if mask.contains(.titled) { result.insert(.titled) }
+        if mask.contains(.closable) { result.insert(.closable) }
+        if mask.contains(.miniaturizable) { result.insert(.miniaturizable) }
+        if mask.contains(.resizable) { result.insert(.resizable) }
+        if mask.contains(.utilityWindow) { result.insert(.utilityWindow) }
+        if mask.contains(.docModalWindow) { result.insert(.docModalWindow) }
+        if mask.contains(.nonactivatingPanel) { result.insert(.nonactivatingPanel) }
+        if mask.contains(.hudWindow) { result.insert(.hudWindow) }
+        if mask.contains(.fullSizeContentView) { result.insert(.fullSizeContentView) }
+        return result
+    }
+
+    static func kitStyleMask(from mask: AppKit.NSWindow.StyleMask) -> NSWindowStyleMask {
+        var result: NSWindowStyleMask = []
+        if mask.contains(.titled) { result.insert(.titled) }
+        if mask.contains(.closable) { result.insert(.closable) }
+        if mask.contains(.miniaturizable) { result.insert(.miniaturizable) }
+        if mask.contains(.resizable) { result.insert(.resizable) }
+        if mask.contains(.utilityWindow) { result.insert(.utilityWindow) }
+        if mask.contains(.docModalWindow) { result.insert(.docModalWindow) }
+        if mask.contains(.nonactivatingPanel) { result.insert(.nonactivatingPanel) }
+        if mask.contains(.hudWindow) { result.insert(.hudWindow) }
+        if mask.contains(.fullSizeContentView) { result.insert(.fullSizeContentView) }
+        return result
+    }
+    #endif
 
     open func makeKey() {
         if let previous = NSApplication.shared.keyWindow, previous !== self {
@@ -96,6 +385,12 @@ open class NSWindow: NSResponder {
             backend.present()
             return
         }
+        #if canImport(AppKit)
+        if let native = nativeAppKitWindow {
+            native.makeKeyAndOrderFront(sender)
+            return
+        }
+        #endif
         #if canImport(Darwin)
         if macBridge == nil {
             macBridge = MacWindowBridge(window: self)
@@ -121,6 +416,9 @@ open class NSWindow: NSResponder {
             NSApplication.shared.keyWindow = next
             next?.isKeyWindow = true
         }
+        #if canImport(AppKit)
+        nativeAppKitWindow?.orderOut(sender)
+        #endif
         #if canImport(WinSDK)
         if let hwnd {
             ShowWindow(hwnd, SW_HIDE)
@@ -133,6 +431,12 @@ open class NSWindow: NSResponder {
             backend.miniaturize()
             return
         }
+        #if canImport(AppKit)
+        if let native = nativeAppKitWindow {
+            native.miniaturize(sender)
+            return
+        }
+        #endif
         #if canImport(Darwin)
         macBridge?.miniaturizeNativeWindow()
         #elseif canImport(WinSDK)
@@ -147,6 +451,12 @@ open class NSWindow: NSResponder {
             backend.zoom()
             return
         }
+        #if canImport(AppKit)
+        if let native = nativeAppKitWindow {
+            native.zoom(sender)
+            return
+        }
+        #endif
         #if canImport(Darwin)
         macBridge?.zoomNativeWindow()
         #elseif canImport(WinSDK)
@@ -168,6 +478,12 @@ open class NSWindow: NSResponder {
             NSApplication.shared.windows.removeAll { $0 === self }
             return
         }
+        #if canImport(AppKit)
+        if let native = nativeAppKitWindow {
+            native.close()
+            nativeAppKitWindow = nil
+        }
+        #endif
         #if canImport(Darwin)
         macBridge?.close()
         macBridge = nil
@@ -214,6 +530,12 @@ open class NSWindow: NSResponder {
         let clampedW = min(max(size.width, minSize.width), maxSize.width)
         let clampedH = min(max(size.height, minSize.height), maxSize.height)
         let clamped = NSSize(width: clampedW, height: clampedH)
+        #if canImport(AppKit)
+        if let native = nativeAppKitWindow {
+            native.setContentSize(AppKit.NSSize(width: size.width, height: size.height))
+            return
+        }
+        #endif
         self.frame = NSRect(origin: frame.origin, size: clamped)
         contentView?.frame = NSRect(origin: .zero, size: clamped)
         contentView?.layout()

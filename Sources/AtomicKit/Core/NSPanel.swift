@@ -96,30 +96,18 @@ open class NSPanel: NSWindow {
     }
 
     #if canImport(AppKit)
+    open override func ensureNativeAppKitWindow() -> AppKit.NSWindow {
+        ensureNativePanel()
+    }
+
     @discardableResult
     public func ensureNativePanel() -> AppKit.NSPanel {
         if let nativePanel {
             syncNativePanelProperties()
             return nativePanel
         }
-        var nativeMask: AppKit.NSWindow.StyleMask = []
-        if styleMask.contains(.titled) { nativeMask.insert(.titled) }
-        if styleMask.contains(.closable) { nativeMask.insert(.closable) }
-        if styleMask.contains(.miniaturizable) { nativeMask.insert(.miniaturizable) }
-        if styleMask.contains(.resizable) { nativeMask.insert(.resizable) }
-        if styleMask.contains(.utilityWindow) { nativeMask.insert(.utilityWindow) }
-        if styleMask.contains(.docModalWindow) { nativeMask.insert(.docModalWindow) }
-        if styleMask.contains(.nonactivatingPanel) { nativeMask.insert(.nonactivatingPanel) }
-        if styleMask.contains(.hudWindow) { nativeMask.insert(.hudWindow) }
-        if styleMask.contains(.fullSizeContentView) { nativeMask.insert(.fullSizeContentView) }
-
-        let nativeBacking: AppKit.NSWindow.BackingStoreType
-        switch backingType {
-        case .retained: nativeBacking = .buffered
-        case .nonretained: nativeBacking = .buffered
-        case .buffered: nativeBacking = .buffered
-        }
-
+        let savedTitle = title
+        let savedReleased = isReleasedWhenClosed
         let rect = AppKit.NSRect(
             x: frame.origin.x,
             y: frame.origin.y,
@@ -128,11 +116,14 @@ open class NSPanel: NSWindow {
         )
         let panel = AppKit.NSPanel(
             contentRect: rect,
-            styleMask: nativeMask,
-            backing: nativeBacking,
+            styleMask: Self.nativeStyleMask(from: styleMask),
+            backing: .buffered,
             defer: false
         )
+        panel.title = savedTitle
+        panel.isReleasedWhenClosed = savedReleased
         self.nativePanel = panel
+        self.nativeAppKitWindow = panel
         syncNativePanelProperties()
         return panel
     }
