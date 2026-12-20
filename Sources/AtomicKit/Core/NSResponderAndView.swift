@@ -43,14 +43,19 @@ open class NSResponder {
 }
 
 /// Mouse cursor shapes a view can request while the pointer hovers over it.
-public enum NSCursorStyle: Sendable {
+public enum NSCursorStyle: Equatable, Hashable, Sendable {
     case arrow
     case pointingHand
     case iBeam
+    case resizeLeftRight
+    case resizeUpDown
+    case openHand
+    case closedHand
 }
 
 /// A view element inside a window hierarchy (`AppKit.NSView`).
 open class NSView: NSResponder {
+    public typealias ToolTipTag = Int
     /// Cursor to show when the pointer is at `point` (view coordinates, top-left origin).
     open func cursorStyle(at point: NSPoint) -> NSCursorStyle { .arrow }
     public var frame: NSRect {

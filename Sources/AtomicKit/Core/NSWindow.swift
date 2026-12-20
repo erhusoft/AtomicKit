@@ -21,6 +21,10 @@ open class NSWindow: NSResponder {
     
     public var titlebarAppearsTransparent: Bool = false
     public var titleVisibility: TitleVisibility = .visible
+    public var toolbarStyle: NSWindowToolbarStyle = .automatic
+    public var isMovableByWindowBackground: Bool = false
+    public var isReleasedWhenClosed: Bool = true
+    public var toolbar: NSToolbar?
     public var minSize: NSSize = NSSize(width: 240, height: 180)
     public var maxSize: NSSize = NSSize(width: 10000, height: 10000)
 

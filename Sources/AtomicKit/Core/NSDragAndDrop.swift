@@ -1,0 +1,52 @@
+import Foundation
+import AtomicGraphics
+
+// MARK: - NSDragOperation & NSDraggingInfo
+
+/// Constants that define the types of drag operations (`AppKit.NSDragOperation`).
+public struct NSDragOperation: OptionSet, Sendable, Equatable, Hashable {
+    public let rawValue: UInt
+
+    public init(rawValue: UInt) {
+        self.rawValue = rawValue
+    }
+
+    public static let copy = NSDragOperation(rawValue: 1 << 0)
+    public static let link = NSDragOperation(rawValue: 1 << 1)
+    public static let generic = NSDragOperation(rawValue: 1 << 2)
+    public static let `private` = NSDragOperation(rawValue: 1 << 3)
+    public static let move = NSDragOperation(rawValue: 1 << 4)
+    public static let delete = NSDragOperation(rawValue: 1 << 5)
+    public static let every = NSDragOperation(rawValue: UInt.max)
+}
+
+/// A single item carried by a pasteboard (`AppKit.NSPasteboardItem`).
+public final class NSPasteboardItem: @unchecked Sendable {
+    private var storage: [NSPasteboard.PasteboardType: Data] = [:]
+
+    public init(dataByType: [NSPasteboard.PasteboardType: Data] = [:]) {
+        self.storage = dataByType
+    }
+
+    public var types: [NSPasteboard.PasteboardType] {
+        Array(storage.keys)
+    }
+
+    public func data(forType type: NSPasteboard.PasteboardType) -> Data? {
+        storage[type]
+    }
+
+    @discardableResult
+    public func setData(_ data: Data, forType type: NSPasteboard.PasteboardType) -> Bool {
+        storage[type] = data
+        return true
+    }
+}
+
+/// Information about a dragging session (`AppKit.NSDraggingInfo`).
+@MainActor
+public protocol NSDraggingInfo: AnyObject {
+    var draggingSequenceNumber: Int { get }
+    var draggingLocation: NSPoint { get }
+    var draggingPasteboard: NSPasteboard { get }
+}

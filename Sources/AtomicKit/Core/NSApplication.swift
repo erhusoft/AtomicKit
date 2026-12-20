@@ -14,6 +14,17 @@ public protocol NSApplicationDelegate: AnyObject {
 /// The singleton application manager, running the Win32 message loop on Windows (`AppKit.NSApplication`).
 @MainActor
 public final class NSApplication {
+    public struct ModalResponse: RawRepresentable, Equatable, Hashable, Sendable {
+        public let rawValue: Int
+
+        public init(rawValue: Int) {
+            self.rawValue = rawValue
+        }
+
+        public static let OK = ModalResponse(rawValue: 1)
+        public static let cancel = ModalResponse(rawValue: 0)
+    }
+
     public static let shared = NSApplication()
     public weak var delegate: (any NSApplicationDelegate)?
     public private(set) var isRunning: Bool = false

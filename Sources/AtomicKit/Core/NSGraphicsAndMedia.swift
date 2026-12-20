@@ -1,0 +1,204 @@
+import Foundation
+import AtomicGraphics
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
+#if canImport(AppKit)
+import AppKit
+#endif
+
+// MARK: - NSFont
+
+/// The representation of a font in an app (`AppKit.NSFont`).
+public final class NSFont: @unchecked Sendable {
+    public enum Weight: Double, Sendable, Equatable {
+        case ultraLight = -0.8
+        case thin = -0.6
+        case light = -0.4
+        case regular = 0.0
+        case medium = 0.23
+        case semibold = 0.3
+        case bold = 0.4
+        case heavy = 0.56
+        case black = 0.62
+    }
+
+    public let fontName: String
+    public let pointSize: Double
+    public let weight: Weight
+    public let isBold: Bool
+    public let isItalic: Bool
+
+    #if canImport(AppKit)
+    public let nativeFont: AppKit.NSFont
+    #endif
+
+    public init(
+        name: String,
+        size: Double,
+        weight: Weight = .regular,
+        isBold: Bool = false,
+        isItalic: Bool = false
+    ) {
+        self.fontName = name
+        self.pointSize = size
+        self.weight = weight
+        self.isBold = isBold
+        self.isItalic = isItalic
+        #if canImport(AppKit)
+        let base = AppKit.NSFont(name: name, size: size)
+            ?? AppKit.NSFont.systemFont(ofSize: size, weight: isBold ? .bold : Self.nativeWeight(weight))
+        var traits = base.fontDescriptor.symbolicTraits
+        if isBold { traits.insert(.bold) }
+        if isItalic { traits.insert(.italic) }
+        self.nativeFont = AppKit.NSFont(descriptor: base.fontDescriptor.withSymbolicTraits(traits), size: size) ?? base
+        #endif
+    }
+
+    public static func systemFont(ofSize fontSize: Double, weight: Weight = .regular) -> NSFont {
+        NSFont(name: ".AppleSystemUIFont", size: fontSize, weight: weight, isBold: weight == .bold)
+    }
+
+    #if canImport(AppKit)
+    private static func nativeWeight(_ weight: Weight) -> AppKit.NSFont.Weight {
+        switch weight {
+        case .ultraLight: return .ultraLight
+        case .thin: return .thin
+        case .light: return .light
+        case .regular: return .regular
+        case .medium: return .medium
+        case .semibold: return .semibold
+        case .bold: return .bold
+        case .heavy: return .heavy
+        case .black: return .black
+        }
+    }
+    #endif
+}
+
+// MARK: - NSImage
+
+/// A high-level interface for manipulating image data (`AppKit.NSImage`).
+public final class NSImage: @unchecked Sendable {
+    public var size: NSSize
+
+    #if canImport(AppKit)
+    public let nativeImage: AppKit.NSImage?
+    #endif
+
+    public init(size: NSSize) {
+        self.size = size
+        #if canImport(AppKit)
+        self.nativeImage = AppKit.NSImage(size: AppKit.NSSize(width: size.width, height: size.height))
+        #endif
+    }
+
+    public init?(named name: String, bundleIdentifier: String? = nil) {
+        #if canImport(AppKit)
+        let found: AppKit.NSImage?
+        if let bundleIdentifier, let bundle = Bundle(identifier: bundleIdentifier),
+           let resource = bundle.image(forResource: name) {
+            found = resource
+        } else {
+            found = AppKit.NSImage(named: name)
+        }
+        guard let found else { return nil }
+        self.nativeImage = found
+        self.size = NSSize(width: Double(found.size.width), height: Double(found.size.height))
+        #else
+        return nil
+        #endif
+    }
+
+    public init?(systemSymbolName name: String, pointSize: Double, color: NSColor? = nil) {
+        #if canImport(AppKit)
+        var configuration = AppKit.NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+        if let color {
+            let nativeColor = AppKit.NSColor(
+                srgbRed: color.redComponent,
+                green: color.greenComponent,
+                blue: color.blueComponent,
+                alpha: color.alphaComponent
+            )
+            configuration = configuration.applying(.init(paletteColors: [nativeColor]))
+        }
+        guard let found = AppKit.NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(configuration) else { return nil }
+        self.nativeImage = found
+        self.size = NSSize(width: Double(found.size.width), height: Double(found.size.height))
+        #else
+        self.size = NSSize(width: pointSize, height: pointSize)
+        #endif
+    }
+
+    #if canImport(CoreGraphics)
+    public init(cgImage: CoreGraphics.CGImage, size: NSSize) {
+        self.size = size
+        #if canImport(AppKit)
+        self.nativeImage = AppKit.NSImage(
+            cgImage: cgImage,
+            size: AppKit.NSSize(width: size.width, height: size.height)
+        )
+        #endif
+    }
+    #endif
+}
+
+// MARK: - NSGraphicsContext
+
+/// An object that represents a graphics context (`AppKit.NSGraphicsContext`).
+@MainActor
+public final class NSGraphicsContext {
+    public let isFlipped: Bool
+    #if canImport(CoreGraphics)
+    public let cgContext: CoreGraphics.CGContext?
+    #endif
+    #if canImport(AppKit)
+    private let nativeContext: AppKit.NSGraphicsContext?
+    #endif
+
+    private static var stack: [NSGraphicsContext?] = []
+    public static var current: NSGraphicsContext? {
+        didSet {
+            #if canImport(AppKit)
+            AppKit.NSGraphicsContext.current = current?.nativeContext
+            #endif
+        }
+    }
+
+    public init(flipped: Bool = false) {
+        self.isFlipped = flipped
+        #if canImport(CoreGraphics)
+        self.cgContext = nil
+        #endif
+        #if canImport(AppKit)
+        self.nativeContext = nil
+        #endif
+    }
+
+    #if canImport(CoreGraphics)
+    public init(cgContext: CoreGraphics.CGContext, flipped: Bool) {
+        self.isFlipped = flipped
+        self.cgContext = cgContext
+        #if canImport(AppKit)
+        self.nativeContext = AppKit.NSGraphicsContext(cgContext: cgContext, flipped: flipped)
+        #endif
+    }
+    #endif
+
+    public static func saveGraphicsState() {
+        stack.append(current)
+        #if canImport(AppKit)
+        AppKit.NSGraphicsContext.saveGraphicsState()
+        #endif
+    }
+
+    public static func restoreGraphicsState() {
+        #if canImport(AppKit)
+        AppKit.NSGraphicsContext.restoreGraphicsState()
+        #endif
+        if let previous = stack.popLast() {
+            current = previous
+        }
+    }
+}

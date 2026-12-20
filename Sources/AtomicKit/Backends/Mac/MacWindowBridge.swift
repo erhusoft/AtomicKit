@@ -533,6 +533,10 @@ public final class MacWindowBridge {
         case .arrow: selName = "arrowCursor"
         case .pointingHand: selName = "pointingHandCursor"
         case .iBeam: selName = "IBeamCursor"
+        case .resizeLeftRight: selName = "resizeLeftRightCursor"
+        case .resizeUpDown: selName = "resizeUpDownCursor"
+        case .openHand: selName = "openHandCursor"
+        case .closedHand: selName = "closedHandCursor"
         }
         let selGetter = sel_registerName(selName)
         let selSet = sel_registerName("set")

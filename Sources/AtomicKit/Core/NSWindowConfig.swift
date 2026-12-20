@@ -1,5 +1,8 @@
 import Foundation
 import AtomicGraphics
+#if canImport(AppKit)
+import AppKit
+#endif
 #if canImport(WinSDK)
 import WinSDK
 #endif
@@ -35,7 +38,20 @@ public struct NSWindowStyleMask: OptionSet, Sendable {
     public static let closable = NSWindowStyleMask(rawValue: 1 << 1)
     public static let miniaturizable = NSWindowStyleMask(rawValue: 1 << 2)
     public static let resizable = NSWindowStyleMask(rawValue: 1 << 3)
+    public static let utilityWindow = NSWindowStyleMask(rawValue: 1 << 4)
+    public static let docModalWindow = NSWindowStyleMask(rawValue: 1 << 6)
+    public static let nonactivatingPanel = NSWindowStyleMask(rawValue: 1 << 7)
+    public static let hudWindow = NSWindowStyleMask(rawValue: 1 << 13)
     public static let fullSizeContentView = NSWindowStyleMask(rawValue: 1 << 15)
+}
+
+/// Constants that specify the style of a window's toolbar (`AppKit.NSWindow.ToolbarStyle`).
+public enum NSWindowToolbarStyle: Int, Sendable, Equatable {
+    case automatic = 0
+    case expanded = 1
+    case preference = 2
+    case unified = 3
+    case unifiedCompact = 4
 }
 
 /// Hit-test results for custom window chrome arbitration (`WM_NCHITTEST`).
@@ -66,10 +82,22 @@ public enum NSBackingStoreType: UInt, Sendable {
 
 /// A color representation in the display system (`AppKit.NSColor`).
 public struct NSColor: Equatable, Hashable, Sendable {
-    public let cgColor: CGColor
+    public let cgColor: AtomicGraphics.CGColor
+    public let redComponent: Double
+    public let greenComponent: Double
+    public let blueComponent: Double
+    public let alphaComponent: Double
 
     public init(red: Double, green: Double, blue: Double, alpha: Double = 1.0) {
-        self.cgColor = CGColor(red: red, green: green, blue: blue, alpha: alpha)
+        self.redComponent = red
+        self.greenComponent = green
+        self.blueComponent = blue
+        self.alphaComponent = alpha
+        self.cgColor = AtomicGraphics.CGColor(red: red, green: green, blue: blue, alpha: alpha)
+    }
+
+    public init(srgbRed red: Double, green: Double, blue: Double, alpha: Double = 1.0) {
+        self.init(red: red, green: green, blue: blue, alpha: alpha)
     }
 
     public static let black = NSColor(red: 0, green: 0, blue: 0)
@@ -79,5 +107,20 @@ public struct NSColor: Equatable, Hashable, Sendable {
     public static let controlAccentColor = NSColor(red: 0.0, green: 0.48, blue: 1.0)
     public static let labelColor = NSColor(red: 0.1, green: 0.1, blue: 0.1)
     public static let secondaryLabelColor = NSColor(red: 0.45, green: 0.45, blue: 0.45)
+
+    /// The live system accent color in sRGB (queries AppKit on macOS, falls back to `controlAccentColor`).
+    public static var systemControlAccentColor: NSColor {
+        #if canImport(AppKit)
+        if let srgb = AppKit.NSColor.controlAccentColor.usingColorSpace(.sRGB) {
+            return NSColor(
+                red: Double(srgb.redComponent),
+                green: Double(srgb.greenComponent),
+                blue: Double(srgb.blueComponent),
+                alpha: Double(srgb.alphaComponent)
+            )
+        }
+        #endif
+        return .controlAccentColor
+    }
 }
 

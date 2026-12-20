@@ -1,5 +1,8 @@
 import Foundation
 import AtomicGraphics
+#if canImport(AppKit)
+import AppKit
+#endif
 #if canImport(WinSDK)
 import WinSDK
 #endif
@@ -47,12 +50,55 @@ public final class NSPasteboard: @unchecked Sendable {
     }
 
     /// The shared general pasteboard.
-    public static let general = NSPasteboard()
+    public static let general = NSPasteboard(bridgesSystemPasteboard: true)
 
     private var inMemoryStorage: [PasteboardType: Data] = [:]
+    private var storedItems: [NSPasteboardItem] = []
     private let lock = NSLock()
+    public var bridgesSystemPasteboard: Bool
 
-    public init() {}
+    public init(bridgesSystemPasteboard: Bool = false) {
+        self.bridgesSystemPasteboard = bridgesSystemPasteboard
+    }
+
+    /// Items carried by this pasteboard (used for drag-and-drop payloads).
+    public var pasteboardItems: [NSPasteboardItem]? {
+        lock.lock()
+        defer { lock.unlock() }
+        if !storedItems.isEmpty { return storedItems }
+        if !inMemoryStorage.isEmpty { return [NSPasteboardItem(dataByType: inMemoryStorage)] }
+        return nil
+    }
+
+    /// Replaces the stored pasteboard items (for headless or bridged drag pasteboards).
+    public func writeItems(_ items: [NSPasteboardItem]) {
+        lock.lock()
+        defer { lock.unlock() }
+        storedItems = items
+    }
+
+    #if canImport(AppKit)
+    /// Snapshots all items from a native `AppKit.NSPasteboard` (e.g. a dragging pasteboard).
+    public static func fromNative(_ native: AnyObject) -> NSPasteboard {
+        let board = NSPasteboard(bridgesSystemPasteboard: false)
+        guard let appKitBoard = native as? AppKit.NSPasteboard else { return board }
+        let items: [NSPasteboardItem] = (appKitBoard.pasteboardItems ?? []).map { nativeItem in
+            var map: [PasteboardType: Data] = [:]
+            for type in nativeItem.types {
+                if let data = nativeItem.data(forType: type) {
+                    map[PasteboardType(type.rawValue)] = data
+                }
+            }
+            return NSPasteboardItem(dataByType: map)
+        }
+        board.writeItems(items)
+        return board
+    }
+    #else
+    public static func fromNative(_ native: AnyObject) -> NSPasteboard {
+        (native as? NSPasteboard) ?? NSPasteboard(bridgesSystemPasteboard: false)
+    }
+    #endif
 
     /// Clears the contents of the pasteboard.
     @discardableResult
@@ -61,7 +107,11 @@ public final class NSPasteboard: @unchecked Sendable {
         defer { lock.unlock() }
         inMemoryStorage.removeAll()
 
-        #if canImport(WinSDK)
+        #if canImport(AppKit)
+        if bridgesSystemPasteboard {
+            return AppKit.NSPasteboard.general.clearContents()
+        }
+        #elseif canImport(WinSDK)
         if OpenClipboard(nil) {
             EmptyClipboard()
             CloseClipboard()
@@ -79,7 +129,11 @@ public final class NSPasteboard: @unchecked Sendable {
             inMemoryStorage[type] = data
         }
 
-        #if canImport(WinSDK)
+        #if canImport(AppKit)
+        if bridgesSystemPasteboard {
+            return AppKit.NSPasteboard.general.setString(string, forType: AppKit.NSPasteboard.PasteboardType(type.rawValue))
+        }
+        #elseif canImport(WinSDK)
         if type == .string && OpenClipboard(nil) {
             EmptyClipboard()
             let utf16 = Array(string.utf16) + [0]
@@ -100,7 +154,11 @@ public final class NSPasteboard: @unchecked Sendable {
 
     /// Reads string content from the pasteboard.
     public func string(forType type: PasteboardType = .string) -> String? {
-        #if canImport(WinSDK)
+        #if canImport(AppKit)
+        if bridgesSystemPasteboard {
+            return AppKit.NSPasteboard.general.string(forType: AppKit.NSPasteboard.PasteboardType(type.rawValue))
+        }
+        #elseif canImport(WinSDK)
         if type == .string && OpenClipboard(nil) {
             defer { CloseClipboard() }
             if let hData = GetClipboardData(UINT(CF_UNICODETEXT)) {
