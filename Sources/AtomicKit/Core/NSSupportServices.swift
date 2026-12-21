@@ -138,7 +138,7 @@ public final class NSPasteboard: @unchecked Sendable {
             EmptyClipboard()
             let utf16 = Array(string.utf16) + [0]
             let byteCount = utf16.count * MemoryLayout<UInt16>.stride
-            if let hGlobal = GlobalAlloc(UINT(GHND), byteCount) {
+            if let hGlobal = GlobalAlloc(UINT(GHND), numericCast(byteCount)) {
                 if let pGlobal = GlobalLock(hGlobal) {
                     _ = memcpy(pGlobal, utf16, byteCount)
                     GlobalUnlock(hGlobal)
@@ -262,7 +262,15 @@ public final class NSMenu: @unchecked Sendable {
         var pt = POINT(x: LONG(location.x), y: LONG(location.y))
         ClientToScreen(hwnd, &pt)
 
-        let selected = TrackPopupMenu(
+        // TPM_RETURNCMD returns the command ID. The WinSDK Swift import reduces it to Bool.
+        let user32 = Array("user32.dll".utf16) + [0]
+        guard let module = user32.withUnsafeBufferPointer({ GetModuleHandleW($0.baseAddress) }),
+              let proc = GetProcAddress(module, "TrackPopupMenu") else { return }
+        typealias TrackPopupMenuCommand = @convention(c) (
+            HMENU?, UINT, Int32, Int32, Int32, HWND?, UnsafePointer<RECT>?
+        ) -> Int32
+        let trackCommand = unsafeBitCast(proc, to: TrackPopupMenuCommand.self)
+        let selected = trackCommand(
             hMenu,
             UINT(TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY),
             pt.x,

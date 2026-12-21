@@ -509,7 +509,7 @@ open class NSWindow: NSResponder {
         macBridge?.moveNativeWindow(to: point)
         #elseif canImport(WinSDK)
         if let hwnd {
-            MoveWindow(hwnd, Int32(point.x), Int32(point.y), Int32(frame.size.width), Int32(frame.size.height), BOOL(true))
+            MoveWindow(hwnd, Int32(point.x), Int32(point.y), Int32(frame.size.width), Int32(frame.size.height), true)
         }
         #endif
     }
