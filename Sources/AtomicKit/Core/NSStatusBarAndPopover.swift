@@ -91,6 +91,12 @@ open class NSStatusItem {
     }
 
     #if canImport(AppKit)
+    /// Makes the item as wide as what is drawn in it.
+    public func setNativeLength(_ length: Double) {
+        self.length = length
+        nativeItem?.length = length
+    }
+
     public var nativeButtonView: AppKit.NSView? {
         nativeItem?.button
     }

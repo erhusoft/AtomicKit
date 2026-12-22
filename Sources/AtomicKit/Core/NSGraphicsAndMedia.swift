@@ -93,6 +93,16 @@ public final class NSImage: @unchecked Sendable {
         #endif
     }
 
+    /// The part of the image that lines up with what is next to it, y up. In a symbol it stands on the baseline.
+    public var alignmentRect: NSRect {
+        #if canImport(AppKit)
+        if let rect = nativeImage?.alignmentRect {
+            return NSRect(x: rect.origin.x, y: rect.origin.y, width: rect.width, height: rect.height)
+        }
+        #endif
+        return NSRect(x: 0, y: 0, width: size.width, height: size.height)
+    }
+
     public init?(named name: String, bundleIdentifier: String? = nil) {
         #if canImport(AppKit)
         let found: AppKit.NSImage?
@@ -110,9 +120,10 @@ public final class NSImage: @unchecked Sendable {
         #endif
     }
 
-    public init?(systemSymbolName name: String, pointSize: Double, color: NSColor? = nil) {
+    /// - Parameter weight: The weight of the symbol, from 100 to 900.
+    public init?(systemSymbolName name: String, pointSize: Double, weight: Double = 400, color: NSColor? = nil) {
         #if canImport(AppKit)
-        var configuration = AppKit.NSImage.SymbolConfiguration(pointSize: pointSize, weight: .regular)
+        var configuration = AppKit.NSImage.SymbolConfiguration(pointSize: pointSize, weight: Self.nativeWeight(weight))
         if let color {
             let nativeColor = AppKit.NSColor(
                 srgbRed: color.redComponent,
@@ -130,6 +141,16 @@ public final class NSImage: @unchecked Sendable {
         self.size = NSSize(width: pointSize, height: pointSize)
         #endif
     }
+
+    #if canImport(AppKit)
+    private static func nativeWeight(_ weight: Double) -> AppKit.NSFont.Weight {
+        let steps: [(Double, AppKit.NSFont.Weight)] = [
+            (100, .ultraLight), (200, .thin), (300, .light), (400, .regular), (500, .medium), (600, .semibold),
+            (700, .bold), (800, .heavy), (900, .black),
+        ]
+        return steps.min { abs($0.0 - weight) < abs($1.0 - weight) }!.1
+    }
+    #endif
 
     #if canImport(CoreGraphics)
     public init(cgImage: CoreGraphics.CGImage, size: NSSize) {

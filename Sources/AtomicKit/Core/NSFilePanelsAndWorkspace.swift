@@ -36,6 +36,11 @@ open class NSSavePanel: NSPanel {
         )
     }
 
+    #if canImport(AppKit)
+    /// Changes AppKit's panel before it is shown, for what has no property here.
+    public var configure: ((AppKit.NSSavePanel) -> Void)?
+    #endif
+
     open func begin(completionHandler handler: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         if isHeadless {
             handler(headlessResponse)
@@ -115,6 +120,7 @@ open class NSSavePanel: NSPanel {
             native.allowedContentTypes = allowedContentTypes
         }
         #endif
+        configure?(native)
     }
 
     fileprivate func captureNativeResult(from native: AppKit.NSSavePanel) {
