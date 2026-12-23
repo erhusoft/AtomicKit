@@ -6,7 +6,7 @@ import AppKit
 // MARK: - NSColorPanel
 
 /// A standard user interface for selecting color in an app (`AppKit.NSColorPanel`).
-@MainActor
+@MainActor @preconcurrency
 open class NSColorPanel: NSPanel {
     public static let shared = NSColorPanel()
 
@@ -96,7 +96,7 @@ private final class _NativeColorPanelAdapter: NSObject {
 // MARK: - NSColorSampler
 
 /// An interface for sampling a color from anywhere on screen (`AppKit.NSColorSampler`).
-@MainActor
+@MainActor @preconcurrency
 open class NSColorSampler {
     /// When `true`, `show(selectionHandler:)` immediately returns `headlessColor` without invoking AppKit.
     public var isHeadless: Bool

@@ -6,7 +6,7 @@ import AppKit
 // MARK: - NSToolbarItem
 
 /// A single item in a window's toolbar (`AppKit.NSToolbarItem`).
-@MainActor
+@MainActor @preconcurrency
 open class NSToolbarItem {
     public struct Identifier: RawRepresentable, Equatable, Hashable, Sendable {
         public let rawValue: String
@@ -25,6 +25,10 @@ open class NSToolbarItem {
 
     public let itemIdentifier: Identifier
     public var label: String = ""
+    /// The name in the panel where the toolbar is customized; that of the item when it has none.
+    public var paletteLabel: String = ""
+    /// Whether it goes before the title of the window.
+    public var isNavigational = false
     /// The view hosted by this toolbar item (either an `AtomicKit.NSView` or a bridged native view).
     public var view: AnyObject?
 
@@ -33,10 +37,24 @@ open class NSToolbarItem {
     }
 }
 
+/// A separator that stays over a divider of a split view (`AppKit.NSTrackingSeparatorToolbarItem`).
+@MainActor @preconcurrency
+open class NSTrackingSeparatorToolbarItem: NSToolbarItem {
+    /// The native split view it follows.
+    public weak var splitView: AnyObject?
+    public var dividerIndex: Int
+
+    public init(identifier: Identifier, splitView: AnyObject, dividerIndex: Int) {
+        self.splitView = splitView
+        self.dividerIndex = dividerIndex
+        super.init(itemIdentifier: identifier)
+    }
+}
+
 // MARK: - NSToolbarDelegate
 
 /// The interface a toolbar uses to ask its delegate for items and identifiers (`AppKit.NSToolbarDelegate`).
-@MainActor
+@MainActor @preconcurrency
 public protocol NSToolbarDelegate: AnyObject {
     func toolbar(
         _ toolbar: NSToolbar,
@@ -60,7 +78,7 @@ public extension NSToolbarDelegate {
 /// On macOS, `NSToolbar` wraps a native `AppKit.NSToolbar` (unless initialized with `headless: true`)
 /// so that native AppKit windows display real macOS toolbars while keeping callers free of `AppKit`.
 /// In headless or non-macOS environments, it maintains its items in memory via `delegate`.
-@MainActor
+@MainActor @preconcurrency
 open class NSToolbar {
     public enum DisplayMode: Int, Sendable, Equatable {
         case `default` = 0
@@ -81,7 +99,25 @@ open class NSToolbar {
         didSet { syncNativeSettings() }
     }
 
-    public private(set) var items: [NSToolbarItem] = []
+    /// Whether what the user changes is kept for the next time.
+    public var autosavesConfiguration: Bool = false {
+        didSet { syncNativeSettings() }
+    }
+
+    /// The items kept in the middle of the window while there is room.
+    public var centeredItemIdentifiers: Set<NSToolbarItem.Identifier> = [] {
+        didSet { if centeredItemIdentifiers != oldValue { syncNativeSettings() } }
+    }
+
+    /// The items there are, which the user may have changed.
+    public var items: [NSToolbarItem] {
+        #if canImport(AppKit)
+        if let native = _nativeToolbar { return native.items.map(Self.item(for:)) }
+        #endif
+        return ownItems
+    }
+
+    private var ownItems: [NSToolbarItem] = []
 
     #if canImport(AppKit)
     private var _nativeToolbar: AppKit.NSToolbar?
@@ -101,12 +137,11 @@ open class NSToolbar {
             let nativeID = Self.nativeIdentifier(for: itemIdentifier)
             let nativeIndex = max(0, min(index, native.items.count))
             native.insertItem(withItemIdentifier: nativeID, at: nativeIndex)
-            syncItemsFromNative()
             return
         }
         #endif
         if let item = resolveItem(for: itemIdentifier, willBeInserted: true) {
-            items.insert(item, at: clampedIndex)
+            ownItems.insert(item, at: clampedIndex)
         }
     }
 
@@ -117,12 +152,11 @@ open class NSToolbar {
             if native.items.indices.contains(index) {
                 native.removeItem(at: index)
             }
-            syncItemsFromNative()
             return
         }
         #endif
         guard items.indices.contains(index) else { return }
-        items.remove(at: index)
+        ownItems.remove(at: index)
     }
 
     /// Attaches this toolbar to an `AtomicKit.NSWindow` (headless or cross-platform).
@@ -166,6 +200,8 @@ open class NSToolbar {
         case .labelOnly: native.displayMode = .labelOnly
         }
         native.allowsUserCustomization = allowsUserCustomization
+        native.autosavesConfiguration = autosavesConfiguration
+        native.centeredItemIdentifiers = Set(centeredItemIdentifiers.map(Self.nativeIdentifier(for:)))
         #endif
     }
 
@@ -173,12 +209,10 @@ open class NSToolbar {
     /// Returns a read-only `AtomicKit.NSToolbar` snapshot wrapping a native `AppKit.NSToolbar`.
     public static func fromNative(_ native: AppKit.NSToolbar) -> NSToolbar {
         let toolbar = NSToolbar(identifier: native.identifier, headless: true)
-        toolbar.items = native.items.map { nativeItem in
-            let item = NSToolbarItem(itemIdentifier: kitIdentifier(for: nativeItem.itemIdentifier))
-            item.label = nativeItem.label
-            item.view = nativeItem.view
-            return item
-        }
+        toolbar.ownItems = native.items.map(item(for:))
+        toolbar.allowsUserCustomization = native.allowsUserCustomization
+        toolbar.autosavesConfiguration = native.autosavesConfiguration
+        toolbar.centeredItemIdentifiers = Set(native.centeredItemIdentifiers.map(kitIdentifier(for:)))
         return toolbar
     }
 
@@ -194,7 +228,6 @@ open class NSToolbar {
         if nsWindow.toolbar !== native {
             nsWindow.toolbar = native
         }
-        syncItemsFromNative()
     }
 
     /// Detaches the bridged native toolbar from a native `AppKit.NSWindow` if attached.
@@ -224,15 +257,13 @@ open class NSToolbar {
         return native
     }
 
-    private func syncItemsFromNative() {
-        guard let native = _nativeToolbar else { return }
-        self.items = native.items.map { nativeItem in
-            let id = Self.kitIdentifier(for: nativeItem.itemIdentifier)
-            let item = NSToolbarItem(itemIdentifier: id)
-            item.label = nativeItem.label
-            item.view = nativeItem.view
-            return item
-        }
+    private static func item(for native: AppKit.NSToolbarItem) -> NSToolbarItem {
+        let item = NSToolbarItem(itemIdentifier: kitIdentifier(for: native.itemIdentifier))
+        item.label = native.label
+        item.paletteLabel = native.paletteLabel
+        item.isNavigational = native.isNavigational
+        item.view = native.view
+        return item
     }
 
     fileprivate static func nativeIdentifier(for id: NSToolbarItem.Identifier) -> AppKit.NSToolbarItem.Identifier {
@@ -290,8 +321,15 @@ private final class _NativeToolbarDelegateAdapter: NSObject, AppKit.NSToolbarDel
             itemForItemIdentifier: kitID,
             willBeInsertedIntoToolbar: flag
         ) else { return nil }
+        if let separator = kitItem as? NSTrackingSeparatorToolbarItem {
+            guard let split = separator.splitView as? AppKit.NSSplitView else { return nil }
+            return AppKit.NSTrackingSeparatorToolbarItem(identifier: itemIdentifier, splitView: split,
+                                                         dividerIndex: separator.dividerIndex)
+        }
         let nativeItem = AppKit.NSToolbarItem(itemIdentifier: itemIdentifier)
         nativeItem.label = kitItem.label
+        nativeItem.paletteLabel = kitItem.paletteLabel.isEmpty ? kitItem.label : kitItem.paletteLabel
+        nativeItem.isNavigational = kitItem.isNavigational
         if let view = kitItem.view as? AppKit.NSView {
             nativeItem.view = view
         }

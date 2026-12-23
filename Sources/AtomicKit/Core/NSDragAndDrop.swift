@@ -44,7 +44,7 @@ public final class NSPasteboardItem: @unchecked Sendable {
 }
 
 /// Information about a dragging session (`AppKit.NSDraggingInfo`).
-@MainActor
+@MainActor @preconcurrency
 public protocol NSDraggingInfo: AnyObject {
     var draggingSequenceNumber: Int { get }
     var draggingLocation: NSPoint { get }

@@ -15,7 +15,7 @@ public protocol NSApplicationDelegate: AnyObject {
 }
 
 /// The singleton application manager, running the Win32 message loop on Windows (`AppKit.NSApplication`).
-@MainActor
+@MainActor @preconcurrency
 public final class NSApplication {
     public struct ModalResponse: RawRepresentable, Equatable, Hashable, Sendable {
         public let rawValue: Int
@@ -146,6 +146,6 @@ public final class NSApplication {
     }
 }
 
-@MainActor
+@MainActor @preconcurrency
 public let NSApp = NSApplication.shared
 

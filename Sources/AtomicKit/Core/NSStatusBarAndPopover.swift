@@ -7,7 +7,7 @@ import AppKit
 // MARK: - NSStatusItem & NSStatusBar
 
 /// Lightweight button facade for `NSStatusItem.button`.
-@MainActor
+@MainActor @preconcurrency
 public final class NSStatusBarButton {
     public var title: String = ""
     public var image: NSImage?
@@ -16,7 +16,7 @@ public final class NSStatusBarButton {
 }
 
 /// An individual element displayed in the system menu bar (`AppKit.NSStatusItem`).
-@MainActor
+@MainActor @preconcurrency
 open class NSStatusItem {
     public static let variableLength: Double = -1.0
     public static let squareLength: Double = -2.0
@@ -119,7 +119,7 @@ private final class _StatusItemActionTarget: NSObject {
 #endif
 
 /// An object that manages a collection of status items displayed within the system menu bar (`AppKit.NSStatusBar`).
-@MainActor
+@MainActor @preconcurrency
 open class NSStatusBar {
     public static let system = NSStatusBar()
 
@@ -150,7 +150,7 @@ open class NSStatusBar {
 // MARK: - NSPopover
 
 /// A means to display additional content related to existing content on the screen (`AppKit.NSPopover`).
-@MainActor
+@MainActor @preconcurrency
 open class NSPopover {
     public enum Behavior: Int, Sendable, Equatable {
         case applicationDefined = 0

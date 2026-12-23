@@ -9,7 +9,7 @@ import AppKit
 // MARK: - NSSavePanel & NSOpenPanel
 
 /// A panel that prompts the user for information about where to save a file (`AppKit.NSSavePanel`).
-@MainActor
+@MainActor @preconcurrency
 open class NSSavePanel: NSPanel {
     public var nameFieldStringValue: String = ""
     public var allowedContentTypeIdentifiers: [String] = []
@@ -130,7 +130,7 @@ open class NSSavePanel: NSPanel {
 }
 
 /// A panel that prompts the user to select a file or directory to open (`AppKit.NSOpenPanel`).
-@MainActor
+@MainActor @preconcurrency
 open class NSOpenPanel: NSSavePanel {
     public var allowsMultipleSelection: Bool = false
     public var canChooseFiles: Bool = true
@@ -159,7 +159,7 @@ open class NSOpenPanel: NSSavePanel {
 // MARK: - NSWorkspace
 
 /// A workspace that can launch other apps and perform a variety of file-handling services (`AppKit.NSWorkspace`).
-@MainActor
+@MainActor @preconcurrency
 public final class NSWorkspace {
     public static let shared = NSWorkspace()
 

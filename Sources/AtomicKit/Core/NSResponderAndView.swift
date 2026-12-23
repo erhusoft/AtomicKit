@@ -7,7 +7,7 @@ import WinSDK
 // MARK: - Responder & Event Handling Pipeline
 
 /// Base responder for handling user events (`AppKit.NSResponder`).
-@MainActor
+@MainActor @preconcurrency
 open class NSResponder {
     public var nextResponder: NSResponder?
 

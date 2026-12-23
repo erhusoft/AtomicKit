@@ -7,7 +7,7 @@ import AppKit
 // MARK: - NSCursor
 
 /// A pointer cursor (`AppKit.NSCursor`), keeping `NSCursorStyle` as its underlying shape value.
-@MainActor
+@MainActor @preconcurrency
 open class NSCursor {
     public let style: NSCursorStyle
 
@@ -170,7 +170,7 @@ public final class NSAppearance: Equatable, Sendable {
 // MARK: - NSViewController
 
 /// A controller that manages a view (`AppKit.NSViewController`).
-@MainActor
+@MainActor @preconcurrency
 open class NSViewController: NSResponder {
     private var _view: NSView?
     public var title: String?
@@ -211,7 +211,7 @@ open class NSViewController: NSResponder {
 // MARK: - NSViewToolTipOwner
 
 /// A protocol adopted by objects that dynamically supply tooltip strings for a view (`AppKit.NSViewToolTipOwner`).
-@MainActor
+@MainActor @preconcurrency
 public protocol NSViewToolTipOwner: AnyObject {
     func view(
         _ view: NSView,
@@ -225,7 +225,7 @@ public protocol NSViewToolTipOwner: AnyObject {
 
 /// A set of methods that text views implement to interact properly with the text input management system
 /// (`AppKit.NSTextInputClient`).
-@MainActor
+@MainActor @preconcurrency
 public protocol NSTextInputClient: AnyObject {
     func insertText(_ string: Any, replacementRange: NSRange)
     func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange)

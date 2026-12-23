@@ -240,7 +240,7 @@ public final class NSMenu: @unchecked Sendable {
     }
 
     /// Pops up the context menu at the specified location in a window view.
-    @MainActor
+    @MainActor @preconcurrency
     public func popUp(positioning item: NSMenuItem? = nil, at location: NSPoint, in view: NSView) {
         #if canImport(WinSDK)
         guard let window = view.window, let hwnd = window.hwnd else { return }

@@ -168,7 +168,7 @@ public final class NSImage: @unchecked Sendable {
 // MARK: - NSGraphicsContext
 
 /// An object that represents a graphics context (`AppKit.NSGraphicsContext`).
-@MainActor
+@MainActor @preconcurrency
 public final class NSGraphicsContext {
     public let isFlipped: Bool
     #if canImport(CoreGraphics)

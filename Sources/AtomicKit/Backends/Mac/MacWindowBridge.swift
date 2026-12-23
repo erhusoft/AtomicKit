@@ -111,7 +111,7 @@ private func getOrCreateNativeDelegateClass() -> AnyClass? {
 // MARK: - MacWindowBridge
 
 /// A lightweight native window bridge on macOS that hosts the view hierarchy and dispatches events.
-@MainActor
+@MainActor @preconcurrency
 public final class MacWindowBridge {
     public weak var window: NSWindow?
     private var nativeWindow: AnyObject?
