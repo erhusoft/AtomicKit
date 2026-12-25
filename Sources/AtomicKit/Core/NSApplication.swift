@@ -117,11 +117,7 @@ public final class NSApplication {
             runImpl(rawApp, selRun)
         }
         #elseif canImport(WinSDK)
-        var msg = MSG()
-        while isRunning && GetMessageW(&msg, nil, 0, 0) {
-            TranslateMessage(&msg)
-            DispatchMessageW(&msg)
-        }
+        WindowsEventLoop.run(while: { isRunning })
         #endif
     }
 

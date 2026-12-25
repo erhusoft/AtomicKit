@@ -84,6 +84,22 @@ public final class NSImage: @unchecked Sendable {
 
     #if canImport(AppKit)
     public let nativeImage: AppKit.NSImage?
+    #else
+    /// The pixels, from the top: red, green, blue and alpha of each, not premultiplied.
+    public private(set) var pixels: [UInt8] = []
+    public private(set) var pixelsWide = 0
+    public private(set) var pixelsHigh = 0
+    /// The image as Direct2D draws it, made once.
+    public private(set) lazy var drawing: D2DImage? = D2DImage(pixels: pixels, width: pixelsWide, height: pixelsHigh)
+
+    /// An image made of its pixels.
+    public init(pixels: [UInt8], pixelsWide: Int, pixelsHigh: Int, size: NSSize) {
+        precondition(pixels.count == pixelsWide * pixelsHigh * 4)
+        self.size = size
+        self.pixels = pixels
+        self.pixelsWide = pixelsWide
+        self.pixelsHigh = pixelsHigh
+    }
     #endif
 
     public init(size: NSSize) {

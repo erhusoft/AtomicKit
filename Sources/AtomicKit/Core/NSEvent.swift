@@ -67,6 +67,10 @@ public final class NSEvent: @unchecked Sendable {
     public let deltaX: Double
     public let deltaY: Double
     public let clickCount: Int
+    #if os(Windows)
+    /// Whether it comes from a key that is held.
+    public internal(set) var isARepeat = false
+    #endif
 
     public init(
         type: NSEventType,

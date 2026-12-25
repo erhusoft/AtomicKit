@@ -107,6 +107,10 @@ public struct NSColor: Equatable, Hashable, Sendable {
     public static let controlAccentColor = NSColor(red: 0.0, green: 0.48, blue: 1.0)
     public static let labelColor = NSColor(red: 0.1, green: 0.1, blue: 0.1)
     public static let secondaryLabelColor = NSColor(red: 0.45, green: 0.45, blue: 0.45)
+    #if !canImport(AppKit)
+    public static let controlBackgroundColor = NSColor(red: 1, green: 1, blue: 1, alpha: 0.9999)
+    public static let separatorColor = NSColor(red: 0, green: 0, blue: 0, alpha: 0.1)
+    #endif
 
     /// The live system accent color in sRGB (queries AppKit on macOS, falls back to `controlAccentColor`).
     public static var systemControlAccentColor: NSColor {

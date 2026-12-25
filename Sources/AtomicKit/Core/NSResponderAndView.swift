@@ -40,6 +40,16 @@ open class NSResponder {
     open func keyUp(with event: NSEvent) {
         nextResponder?.keyUp(with: event)
     }
+
+    #if os(Windows)
+    open func rightMouseDown(with event: NSEvent) {
+        nextResponder?.rightMouseDown(with: event)
+    }
+
+    open func mouseExited(with event: NSEvent) {
+        nextResponder?.mouseExited(with: event)
+    }
+    #endif
 }
 
 /// Mouse cursor shapes a view can request while the pointer hovers over it.
@@ -112,6 +122,11 @@ open class NSView: NSResponder {
 
     /// Informs the view that it was added to a superview (`AppKit.NSView.viewDidMoveToSuperview`).
     open func viewDidMoveToSuperview() {}
+
+    #if os(Windows)
+    /// Windows changed from light to dark, or back.
+    open func viewDidChangeEffectiveAppearance() {}
+    #endif
 
     open var isFlipped: Bool { false }
     open var fittingSize: NSSize { frame.size }

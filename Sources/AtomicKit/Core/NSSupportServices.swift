@@ -243,46 +243,10 @@ public final class NSMenu: @unchecked Sendable {
     @MainActor @preconcurrency
     public func popUp(positioning item: NSMenuItem? = nil, at location: NSPoint, in view: NSView) {
         #if canImport(WinSDK)
-        guard let window = view.window, let hwnd = window.hwnd else { return }
-        guard let hMenu = CreatePopupMenu() else { return }
-        defer { DestroyMenu(hMenu) }
-
-        var itemActions: [UINT: () -> Void] = [:]
-
-        for (index, menuItem) in items.enumerated() {
-            let cmdId = UINT(1000 + index)
-            itemActions[cmdId] = menuItem.action
-
-            let utf16 = Array(menuItem.title.utf16) + [0]
-            utf16.withUnsafeBufferPointer { buffer in
-                AppendMenuW(hMenu, UINT(MF_STRING), UINT_PTR(cmdId), buffer.baseAddress)
-            }
-        }
-
-        var pt = POINT(x: LONG(location.x), y: LONG(location.y))
-        ClientToScreen(hwnd, &pt)
-
-        // TPM_RETURNCMD returns the command ID. The WinSDK Swift import reduces it to Bool.
-        let user32 = Array("user32.dll".utf16) + [0]
-        guard let module = user32.withUnsafeBufferPointer({ GetModuleHandleW($0.baseAddress) }),
-              let proc = GetProcAddress(module, "TrackPopupMenu") else { return }
-        typealias TrackPopupMenuCommand = @convention(c) (
-            HMENU?, UINT, Int32, Int32, Int32, HWND?, UnsafePointer<RECT>?
-        ) -> Int32
-        let trackCommand = unsafeBitCast(proc, to: TrackPopupMenuCommand.self)
-        let selected = trackCommand(
-            hMenu,
-            UINT(TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_NONOTIFY),
-            pt.x,
-            pt.y,
-            0,
-            hwnd,
-            nil
-        )
-
-        if selected > 0, let action = itemActions[UINT(selected)] {
-            action()
-        }
+        guard let window = view.window else { return }
+        let origin = view.frame.origin
+        WindowsMenu.popUp(items.map(\.windowsItem), at: NSPoint(x: origin.x + location.x, y: origin.y + location.y),
+                          over: item.flatMap { item in items.firstIndex { $0 === item } }, in: window)
         #endif
     }
 }

@@ -35,6 +35,8 @@ open class NSCursor {
         #if canImport(AppKit)
         guard !Self.isHeadless else { return }
         nativeCursor.set()
+        #elseif os(Windows)
+        if !Self.isHeadless { show() }
         #endif
     }
 
