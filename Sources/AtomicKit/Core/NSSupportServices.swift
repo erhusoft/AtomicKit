@@ -61,6 +61,18 @@ public final class NSPasteboard: @unchecked Sendable {
         self.bridgesSystemPasteboard = bridgesSystemPasteboard
     }
 
+    /// Monotonically increasing count that changes whenever the pasteboard contents change.
+    public var changeCount: Int {
+        #if canImport(AppKit)
+        if bridgesSystemPasteboard { return AppKit.NSPasteboard.general.changeCount }
+        #elseif canImport(WinSDK)
+        if bridgesSystemPasteboard { return Int(GetClipboardSequenceNumber()) }
+        #endif
+        lock.lock()
+        defer { lock.unlock() }
+        return inMemoryStorage.count + storedItems.count
+    }
+
     /// Items carried by this pasteboard (used for drag-and-drop payloads).
     public var pasteboardItems: [NSPasteboardItem]? {
         lock.lock()

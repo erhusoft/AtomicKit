@@ -31,6 +31,8 @@ import WinSDK
     private(set) var title: (line: DWTextLayout, x: Double, y: Double)?
     /// Where the dividers of the split view under the bar are, from the left of the window.
     var dividers: [Double] = []
+    /// Accessory views shown directly underneath the toolbar, spanning the window width.
+    var accessoryViews: [NSView] = []
     /// The item a press began on, which gets the events until it ends.
     weak var captured: NSView?
     /// The item under the pointer.
@@ -64,6 +66,14 @@ import WinSDK
             let isLast = index == parts.count - 1
             let end = isLast ? width - Self.padding : (parts[index + 1].divider ?? width) - Self.padding
             place(part.items, from: part.start, to: end, title: isLast ? shownTitle : nil, centered: centered)
+        }
+        var accessoryY = Self.height
+        for view in accessoryViews {
+            let h = max(24, view.frame.size.height)
+            let frame = NSRect(x: 0, y: accessoryY.rounded(), width: width, height: h.rounded())
+            view.frame = frame
+            placed.append(Placed(view: view, frame: frame))
+            accessoryY += h
         }
         // Once placed, the views are in the window: they draw in it and take its look.
         for item in placed where item.view.window !== window {
@@ -217,8 +227,17 @@ extension NSWindow {
         if let hwnd { InvalidateRect(hwnd, nil, false) }
     }
 
+    /// Accessory views displayed below the toolbar (for `ToolbarItemPlacement.accessoryBar`).
+    public var toolbarAccessoryViews: [NSView] {
+        get { toolbarLayout.accessoryViews }
+        set {
+            toolbarLayout.accessoryViews = newValue
+            toolbarItemsDidChange()
+        }
+    }
+
     /// Whether the toolbar is drawn: only over the content, where the unified toolbar of the Mac would be.
-    var showsToolbar: Bool { isTitlebarOverContent && toolbar != nil }
+    var showsToolbar: Bool { isTitlebarOverContent && (toolbar != nil || !toolbarLayout.accessoryViews.isEmpty) }
 
     /// Draws the items of the toolbar and the title, over the content.
     func paintToolbar(in target: any D2DRenderTargetBackend, dirtyRect: NSRect) {
