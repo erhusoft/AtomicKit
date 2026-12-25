@@ -3,6 +3,9 @@ import AtomicGraphics
 #if canImport(AppKit)
 import AppKit
 #endif
+#if canImport(WinSDK)
+import WinSDK
+#endif
 
 // MARK: - NSStatusItem & NSStatusBar
 
@@ -41,6 +44,14 @@ open class NSStatusItem {
     #if canImport(AppKit)
     fileprivate var nativeItem: AppKit.NSStatusItem?
     private var actionTarget: _StatusItemActionTarget?
+    #elseif canImport(WinSDK)
+    fileprivate var trayHwnd: HWND?
+    fileprivate var trayID: UINT = 0
+    fileprivate static var nextTrayID: UINT = 1
+    fileprivate static var trayItems: [HWND: NSStatusItem] = [:]
+    private static var trayClassRegistered = false
+    private static let trayClassName = Array("AtomicTrayMessageWindow".utf16) + [0]
+    private static let trayCallbackMessage = UINT(WM_APP + 1)
     #endif
 
     public init(length: Double = NSStatusItem.variableLength, headless: Bool = false) {
@@ -60,6 +71,8 @@ open class NSStatusItem {
             self.nativeItem = item
             self.actionTarget = target
         }
+        #elseif canImport(WinSDK)
+        if !headless { installWindowsTrayIcon() }
         #endif
     }
 
@@ -87,8 +100,95 @@ open class NSStatusItem {
             button.image = nil
             button.title = title
         }
+        #elseif canImport(WinSDK)
+        updateWindowsTrayTip()
         #endif
     }
+
+    #if canImport(WinSDK)
+    private static func registerTrayClassIfNeeded() {
+        guard !trayClassRegistered else { return }
+        trayClassRegistered = true
+        trayClassName.withUnsafeBufferPointer { name in
+            var wc = WNDCLASSEXW()
+            wc.cbSize = UINT(MemoryLayout<WNDCLASSEXW>.size)
+            wc.lpfnWndProc = { hwnd, msg, wParam, lParam in
+                if msg == NSStatusItem.trayCallbackMessage, let hwnd {
+                    let event = UInt32(lParam & 0xFFFF)
+                    if event == UInt32(WM_LBUTTONUP) || event == UInt32(WM_RBUTTONUP) {
+                        MainActor.assumeIsolated { NSStatusItem.trayItems[hwnd]?.onAction?() }
+                    }
+                    return 0
+                }
+                return DefWindowProcW(hwnd, msg, wParam, lParam)
+            }
+            wc.hInstance = GetModuleHandleW(nil)
+            wc.lpszClassName = name.baseAddress
+            RegisterClassExW(&wc)
+        }
+    }
+
+    private func installWindowsTrayIcon() {
+        Self.registerTrayClassIfNeeded()
+        let hInstance = GetModuleHandleW(nil)
+        let hwnd = Self.trayClassName.withUnsafeBufferPointer { name in
+            CreateWindowExW(0, name.baseAddress, nil, 0, 0, 0, 0, 0, HWND(bitPattern: -3) /* HWND_MESSAGE */, nil, hInstance, nil)
+        }
+        guard let hwnd else { return }
+        trayHwnd = hwnd
+        trayID = Self.nextTrayID
+        Self.nextTrayID &+= 1
+        Self.trayItems[hwnd] = self
+
+        var nid = NOTIFYICONDATAW()
+        nid.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
+        nid.hWnd = hwnd
+        nid.uID = trayID
+        nid.uFlags = UINT(NIF_MESSAGE | NIF_ICON | NIF_TIP)
+        nid.uCallbackMessage = Self.trayCallbackMessage
+        nid.hIcon = LoadIconW(nil, UnsafePointer<WCHAR>(bitPattern: 32512) /* IDI_APPLICATION */)
+        fillTrayTip(&nid, with: title)
+        Shell_NotifyIconW(DWORD(NIM_ADD), &nid)
+    }
+
+    private func updateWindowsTrayTip() {
+        guard let hwnd = trayHwnd else { return }
+        var nid = NOTIFYICONDATAW()
+        nid.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
+        nid.hWnd = hwnd
+        nid.uID = trayID
+        nid.uFlags = UINT(NIF_TIP)
+        fillTrayTip(&nid, with: title)
+        Shell_NotifyIconW(DWORD(NIM_MODIFY), &nid)
+    }
+
+    private func fillTrayTip(_ nid: inout NOTIFYICONDATAW, with text: String) {
+        let units = Array(text.utf16.prefix(127)) + [0]
+        withUnsafeMutableBytes(of: &nid.szTip) { raw in
+            let dst = raw.bindMemory(to: WCHAR.self)
+            for (i, u) in units.enumerated() where i < dst.count { dst[i] = u }
+        }
+    }
+
+    fileprivate func removeWindowsTrayIcon() {
+        guard let hwnd = trayHwnd else { return }
+        var nid = NOTIFYICONDATAW()
+        nid.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
+        nid.hWnd = hwnd
+        nid.uID = trayID
+        Shell_NotifyIconW(DWORD(NIM_DELETE), &nid)
+        Self.trayItems[hwnd] = nil
+        trayHwnd = nil
+        DestroyWindow(hwnd)
+    }
+
+    /// Screen cursor position when the tray icon was clicked, in top-left screen coordinates.
+    public var windowsAnchorPoint: NSPoint {
+        var pt = POINT()
+        GetCursorPos(&pt)
+        return NSPoint(x: Double(pt.x), y: Double(pt.y))
+    }
+    #endif
 
     #if canImport(AppKit)
     /// Makes the item as wide as what is drawn in it.
@@ -142,6 +242,8 @@ open class NSStatusBar {
             AppKit.NSStatusBar.system.removeStatusItem(native)
             item.nativeItem = nil
         }
+        #elseif canImport(WinSDK)
+        item.removeWindowsTrayIcon()
         #endif
         items.removeAll { $0 === item }
     }

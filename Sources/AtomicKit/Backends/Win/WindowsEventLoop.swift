@@ -85,6 +85,38 @@ import WinSDK
     public static var modifiers: NSEventModifierFlags { WindowsEventLoop.modifiers }
     /// Whether Windows is set to dark.
     public static var isDark: Bool { WindowsAppearance.isDark }
+
+    /// Whether Windows animations are turned off (`SPI_GETCLIENTAREAANIMATION`).
+    public static var reduceMotion: Bool {
+        var enabled: WindowsBool = true
+        guard SystemParametersInfoW(UINT(SPI_GETCLIENTAREAANIMATION), 0, &enabled, 0) else { return false }
+        return !enabled.boolValue
+    }
+
+    /// Whether Windows transparency effects are turned off in Personalize settings.
+    public static var reduceTransparency: Bool {
+        var value: DWORD = 1, size = DWORD(MemoryLayout<DWORD>.size)
+        let key = Array("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize".utf16) + [0]
+        let name = Array("EnableTransparency".utf16) + [0]
+        let currentUser = HKEY(bitPattern: UInt(0x8000_0001))
+        let result = RegGetValueW(currentUser, key, name, DWORD(0x10), nil, &value, &size)
+        return result == 0 && value == 0
+    }
+
+    /// Whether High Contrast mode is active (`SPI_GETHIGHCONTRAST`).
+    public static var highContrast: Bool {
+        var hc = HIGHCONTRASTW()
+        hc.cbSize = UINT(MemoryLayout<HIGHCONTRASTW>.size)
+        guard SystemParametersInfoW(UINT(SPI_GETHIGHCONTRAST), hc.cbSize, &hc, 0) else { return false }
+        return (hc.dwFlags & DWORD(HCF_HIGHCONTRASTON)) != 0
+    }
+
+    /// Whether a screen reader is running (`SPI_GETSCREENREADER`).
+    public static var screenReader: Bool {
+        var running: WindowsBool = false
+        guard SystemParametersInfoW(UINT(SPI_GETSCREENREADER), 0, &running, 0) else { return false }
+        return running.boolValue
+    }
 }
 
 extension NSCursor {
