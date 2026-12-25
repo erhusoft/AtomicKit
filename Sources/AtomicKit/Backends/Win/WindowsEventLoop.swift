@@ -26,6 +26,7 @@ import WinSDK
                 }
                 guard isOpen() else { return }
             }
+            NotificationCenter.default.post(name: NSApplication.didUpdateNotification, object: NSApplication.shared)
             let next = runPending()
             guard isOpen() else { return }
             let wait = next.map { DWORD(min(max(0, ($0.timeIntervalSinceNow * 1000).rounded(.up)), 60_000)) } ?? 60_000

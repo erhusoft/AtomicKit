@@ -317,8 +317,9 @@ open class NSWindow: NSResponder {
 
     #if canImport(WinSDK)
     /// Whether the window has a title bar. On Windows it is always the one drawn here: the one of the system never shows.
-    private var hasOwnTitlebar: Bool {
-        styleMask.contains(.titled) || styleMask.contains(.fullSizeContentView)
+    /// A sheet has none, as on the Mac.
+    var hasOwnTitlebar: Bool {
+        (styleMask.contains(.titled) || styleMask.contains(.fullSizeContentView)) && !isSheetWindow
     }
     #endif
 
@@ -1026,6 +1027,11 @@ open class NSWindow: NSResponder {
             InvalidateRect(hwnd, nil, false)
             return 0
 
+        case UINT(WM_MOVE):
+            // A sheet goes with the window it is over.
+            window.placeAttachedSheet()
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
         case UINT(WM_ENTERSIZEMOVE):
             SetTimer(hwnd, 1, 16, nil)
             return 0
@@ -1069,6 +1075,9 @@ open class NSWindow: NSResponder {
                 // Draw native macOS titlebar chrome overlay if window has standard titled/closable chrome
                 if window.hasOwnTitlebar { window.paintTitlebar(in: rt) }
 
+                // Dimmed under a sheet, title bar included.
+                window.paintSheetDimming(in: rt)
+
                 // Direct2D EndDraw cycle & buffer presentation
                 let success = rt.endDraw()
                 #if canImport(WinSDK)
@@ -1077,6 +1086,8 @@ open class NSWindow: NSResponder {
                     let currentSize = NSSize(width: window.frame.size.width, height: window.frame.size.height)
                     if currentSize.width > 0 && currentSize.height > 0 {
                         window.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: currentSize)
+                        // The frame that failed is not on the screen: it is drawn again with the new target.
+                        InvalidateRect(hwnd, nil, false)
                     }
                 }
                 #endif
@@ -1085,6 +1096,8 @@ open class NSWindow: NSResponder {
             return 0
 
         case UINT(WM_CLOSE):
+            // A sheet is closed by what it shows, as on the Mac: Alt+F4 does not take it away.
+            if window.sheetParent != nil { return 0 }
             window.close()
             return 0
 
