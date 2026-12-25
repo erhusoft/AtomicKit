@@ -244,11 +244,20 @@ open class NSWindow: NSResponder {
     #if canImport(WinSDK)
     public private(set) var hwnd: HWND?
 
+    /// Whether it is the window of a popover: no frame, and see-through but for the bubble.
+    private(set) var isPopoverWindow = false
+    /// The popover it shows.
+    weak var popover: NSPopover?
+    /// Where its bubble is, when it is the window of a popover.
+    var popoverBubble: WindowsPopoverBubble?
+    /// Whether the window of a popover is to be drawn again.
+    var isPopoverDisplayPending = false
+
     /// The look the window asked for, or `nil` to follow the one of Windows.
     public var appearance: NSAppearance? {
         didSet {
             guard appearance != oldValue else { return }
-            if let hwnd { InvalidateRect(hwnd, nil, false) }
+            if isPopoverWindow { setNeedsPopoverDisplay() } else if let hwnd { InvalidateRect(hwnd, nil, false) }
             toolbarAppearanceDidChange()
         }
     }
@@ -266,7 +275,12 @@ open class NSWindow: NSResponder {
         if let hwnd { InvalidateRect(hwnd, nil, false) }
     }
     /// Whether it is the window that is being used.
-    var isActive: Bool { hwnd != nil && GetActiveWindow() == hwnd }
+    var isActive: Bool {
+        guard let hwnd else { return false }
+        let active = GetActiveWindow()
+        // A popover of it takes the keyboard, as on the Mac, and it still looks in use.
+        return active == hwnd || hasActivePopover(active)
+    }
     private var isTrackingPointer = false
     #endif
 
@@ -296,7 +310,14 @@ open class NSWindow: NSResponder {
             #else
             let isUnderTitlebar = styleMask.contains(.fullSizeContentView)
             #endif
-            if isUnderTitlebar {
+            #if canImport(WinSDK)
+            let popoverFrame = popoverContentFrame
+            #else
+            let popoverFrame: NSRect? = nil
+            #endif
+            if let popoverFrame {
+                contentView?.frame = popoverFrame
+            } else if isUnderTitlebar {
                 let titlebarOffset: Double = 38.0
                 let contentHeight = max(0.0, frame.size.height - titlebarOffset)
                 contentView?.frame = NSRect(x: 0, y: titlebarOffset, width: frame.size.width, height: contentHeight)
@@ -338,6 +359,19 @@ open class NSWindow: NSResponder {
         createNativeWindow()
         #endif
     }
+
+    #if canImport(WinSDK)
+    /// The window of a popover: no frame, see-through but for the bubble it draws, and out of the taskbar.
+    init(popoverContentRect contentRect: NSRect) {
+        self._frame = contentRect
+        self._styleMask = .borderless
+        self.backingType = .buffered
+        self.isPopoverWindow = true
+        super.init()
+        NSApplication.shared.windows.append(self)
+        createNativeWindow()
+    }
+    #endif
 
     /// Installs a native platform view (such as `NSHostingView` on macOS or `AtomicKit.NSView`) as this window's content.
     open func setNativeContentView(_ view: AnyObject) {
@@ -795,6 +829,11 @@ open class NSWindow: NSResponder {
             // With -1 the system does not paint its title bar again when the window gains or loses the focus.
             return DefWindowProcW(hwnd, uMsg, wParam, -1)
 
+        case UINT(WM_NCLBUTTONDOWN), UINT(WM_NCRBUTTONDOWN):
+            // Pressed on the title bar or the edges.
+            window.pressedForPopovers(at: nil)
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
         case UINT(WM_NCRBUTTONUP) where wParam == WPARAM(HTCAPTION):
             // The title bar does not open the window menu of Windows.
             return 0
@@ -802,6 +841,12 @@ open class NSWindow: NSResponder {
         case UINT(WM_SYSCOMMAND) where (wParam & 0xFFF0) == 0xF100 /* SC_KEYMENU */:
             // Neither does Alt+Space. Alt+F4 comes as another command and still closes the window.
             return 0
+
+        case UINT(WM_NCHITTEST) where window.isPopoverWindow:
+            // Out of the bubble the pointer goes to the window behind, as over the shadow of a popover on the Mac.
+            var point = POINT(x: LONG(Int16(truncatingIfNeeded: lParam & 0xFFFF)), y: LONG(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF)))
+            ScreenToClient(hwnd, &point)
+            return window.popoverBubbleContains(NSPoint(x: Double(point.x), y: Double(point.y))) ? LRESULT(HTCLIENT) : LRESULT(HTTRANSPARENT)
 
         case UINT(WM_NCHITTEST):
             if window.hasOwnTitlebar || window.styleMask.contains(.resizable) {
@@ -880,6 +925,9 @@ open class NSWindow: NSResponder {
                 }
             }
 
+            window.pressedForPopovers(at: NSPoint(x: x, y: y))
+            if window.isPopoverWindow, window.popoverBubble?.body.contains(NSPoint(x: x, y: y)) != true { return 0 }
+
             // What is dragged out of the window is still followed.
             SetCapture(hwnd)
             window.sendEvent(NSEvent(type: .leftMouseDown, location: NSPoint(x: x, y: y), modifierFlags: WindowsEventLoop.modifiers, timestamp: WindowsEventLoop.time))
@@ -888,6 +936,7 @@ open class NSWindow: NSResponder {
         case UINT(WM_RBUTTONDOWN):
             let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
             let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+            window.pressedForPopovers(at: NSPoint(x: x, y: y))
             window.sendEvent(NSEvent(type: .rightMouseDown, location: NSPoint(x: x, y: y), modifierFlags: WindowsEventLoop.modifiers, timestamp: WindowsEventLoop.time))
             return 0
 
@@ -905,6 +954,9 @@ open class NSWindow: NSResponder {
             return 1
 
         case UINT(WM_ACTIVATE):
+            if wParam & 0xFFFF == WPARAM(WA_INACTIVE) {
+                window.resignedForPopovers(to: HWND(bitPattern: Int(lParam)))
+            }
             InvalidateRect(hwnd, nil, false)
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
 
@@ -980,6 +1032,11 @@ open class NSWindow: NSResponder {
             ))
             return 0
 
+        case UINT(WM_KEYDOWN) where wParam == WPARAM(VK_ESCAPE) && window.popover != nil:
+            // Escape closes a popover, as on the Mac.
+            window.popover?.performClose(nil)
+            return 0
+
         case UINT(WM_KEYDOWN), UINT(WM_SYSKEYDOWN):
             // The characters it types are already waiting: they come together with the key.
             var typed: [UInt16] = [], next = MSG()
@@ -1013,9 +1070,14 @@ open class NSWindow: NSResponder {
             window.frame = NSRect(x: window.frame.origin.x, y: window.frame.origin.y, width: newWidth, height: newHeight)
             let titlebarOffset: Double = window.reservesTitlebar ? 38.0 : 0.0
             let contentHeight = max(0.0, newHeight - titlebarOffset)
-            window.contentView?.frame = NSRect(x: 0, y: titlebarOffset, width: newWidth, height: contentHeight)
+            window.contentView?.frame = window.popoverContentFrame ?? NSRect(x: 0, y: titlebarOffset, width: newWidth, height: contentHeight)
             window.contentView?.layout()
             #if canImport(WinSDK)
+            if window.isPopoverWindow {
+                window.renderTarget?.resize(size: NSSize(width: newWidth, height: newHeight))
+                window.setNeedsPopoverDisplay()
+                return 0
+            }
             if let rt = window.renderTarget {
                 rt.resize(size: NSSize(width: newWidth, height: newHeight))
             } else {
@@ -1028,8 +1090,9 @@ open class NSWindow: NSResponder {
             return 0
 
         case UINT(WM_MOVE):
-            // A sheet goes with the window it is over.
+            // A sheet goes with the window it is over, and so do the popovers.
             window.placeAttachedSheet()
+            window.placeAttachedPopovers()
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
 
         case UINT(WM_ENTERSIZEMOVE):
@@ -1064,7 +1127,12 @@ open class NSWindow: NSResponder {
             // Direct2D BeginDraw cycle
             if let rt = window.renderTarget {
                 rt.beginDraw()
-                rt.clear(color: window.windowsBackground)
+                if window.isPopoverWindow {
+                    rt.clear(color: CGColor(red: 0, green: 0, blue: 0, alpha: 0))
+                    window.paintPopoverBubble(in: rt)
+                } else {
+                    rt.clear(color: window.windowsBackground)
+                }
                 
                 // Draw user hosted content
                 window.contentView?.draw(dirtyRect)
@@ -1081,7 +1149,7 @@ open class NSWindow: NSResponder {
                 // Direct2D EndDraw cycle & buffer presentation
                 let success = rt.endDraw()
                 #if canImport(WinSDK)
-                if !success {
+                if !success, !window.isPopoverWindow {
                     // Render target lost or failed, recreate on next frame
                     let currentSize = NSSize(width: window.frame.size.width, height: window.frame.size.height)
                     if currentSize.width > 0 && currentSize.height > 0 {
@@ -1098,6 +1166,11 @@ open class NSWindow: NSResponder {
         case UINT(WM_CLOSE):
             // A sheet is closed by what it shows, as on the Mac: Alt+F4 does not take it away.
             if window.sheetParent != nil { return 0 }
+            // A popover closes as when Escape is pressed.
+            if let popover = window.popover {
+                popover.performClose(nil)
+                return 0
+            }
             window.close()
             return 0
 
@@ -1122,6 +1195,7 @@ open class NSWindow: NSResponder {
         let hInstance = GetModuleHandleW(nil)
         NSWindow.registerWindowClassIfNeeded(hInstance: hInstance)
         
+        if isPopoverWindow { return createPopoverWindow(className: className, hInstance: hInstance) }
         var dwStyle: DWORD = DWORD(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME)
         if styleMask.contains(.miniaturizable) {
             dwStyle |= DWORD(WS_MINIMIZEBOX)
@@ -1161,6 +1235,19 @@ open class NSWindow: NSResponder {
                 SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
             }
         }
+    }
+
+    /// A popup window with no frame that shows a bitmap with alpha: where nothing is drawn, the pointer goes through.
+    private func createPopoverWindow(className: String, hInstance: HINSTANCE?) {
+        className.withCString(encodedAs: UTF16.self) { classPtr in
+            hwnd = CreateWindowExW(DWORD(WS_EX_LAYERED | WS_EX_TOOLWINDOW), classPtr, nil, DWORD(0x8000_0000) /* WS_POPUP */,
+                                   Int32(frame.origin.x), Int32(frame.origin.y), Int32(max(1, frame.size.width)), Int32(max(1, frame.size.height)),
+                                   nil, nil, hInstance, nil)
+        }
+        guard let hwnd else { return }
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(Int(bitPattern: Unmanaged.passUnretained(self).toOpaque())))
+        renderTarget = D2DNativeRenderTarget(layeredWindow: UnsafeMutableRawPointer(hwnd),
+                                             size: NSSize(width: max(1, frame.size.width), height: max(1, frame.size.height)))
     }
     #endif
 }

@@ -167,7 +167,12 @@ open class NSPopover {
 
     public let isHeadless: Bool
     public var contentSize: NSSize = NSSize(width: 240, height: 180) {
-        didSet { syncNativePopover() }
+        didSet {
+            syncNativePopover()
+            #if os(Windows)
+            if isShown, contentSize != oldValue { windowsPlace() }
+            #endif
+        }
     }
     public var behavior: Behavior = .applicationDefined {
         didSet { syncNativePopover() }
@@ -175,9 +180,29 @@ open class NSPopover {
     public var contentViewController: NSViewController?
     /// Optional bridged native view (e.g. `NSHostingView`) to host directly inside the popover on macOS.
     public var contentView: AnyObject? {
-        didSet { syncNativePopover() }
+        didSet {
+            syncNativePopover()
+            #if os(Windows)
+            windowsUpdateContent()
+            #endif
+        }
     }
-    public private(set) var isShown: Bool = false
+    public internal(set) var isShown: Bool = false
+
+    #if os(Windows)
+    /// Told when it closes.
+    public weak var delegate: (any NSPopoverDelegate)?
+    /// The look of what it shows, or `nil` to follow the one of Windows.
+    public var appearance: NSAppearance? {
+        didSet { windowsWindow?.appearance = appearance }
+    }
+    /// The window it is shown in, without frame and see-through but for its bubble.
+    var windowsWindow: NSWindow?
+    /// The view and the rect of it that it is attached to.
+    weak var windowsView: NSView?
+    var windowsRect = NSRect(x: 0, y: 0, width: 0, height: 0)
+    var windowsEdge: Edge = .maxY
+    #endif
 
     #if canImport(AppKit)
     private var nativePopover: AppKit.NSPopover?
@@ -200,6 +225,9 @@ open class NSPopover {
             height: positioningRect.size.height
         )
         native.show(relativeTo: rect, of: nsView, preferredEdge: Self.nativeEdge(preferredEdge))
+        #elseif os(Windows)
+        guard let view = positioningView as? NSView else { return }
+        windowsShow(relativeTo: positioningRect, of: view, preferredEdge: preferredEdge)
         #endif
     }
 
@@ -217,6 +245,8 @@ open class NSPopover {
         self.isShown = false
         #if canImport(AppKit)
         nativePopover?.performClose(sender)
+        #elseif os(Windows)
+        windowsClose()
         #endif
     }
 
@@ -224,6 +254,8 @@ open class NSPopover {
         self.isShown = false
         #if canImport(AppKit)
         nativePopover?.close()
+        #elseif os(Windows)
+        windowsClose()
         #endif
     }
 

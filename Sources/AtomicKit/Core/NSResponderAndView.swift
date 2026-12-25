@@ -102,7 +102,9 @@ open class NSView: NSResponder {
         set {
             if newValue {
                 #if canImport(WinSDK)
-                if let hwnd = window?.hwnd {
+                if let window, window.isPopoverWindow {
+                    window.setNeedsPopoverDisplay()
+                } else if let hwnd = window?.hwnd {
                     InvalidateRect(hwnd, nil, false)
                 }
                 #elseif canImport(Darwin)
