@@ -9,6 +9,7 @@ public struct WindowsMenuItem {
     public enum Kind: Equatable, Sendable { case action, separator, header }
     public enum Mark: Sendable { case none, on, mixed }
     public var title: String
+    public var subtitle = ""
     public var kind = Kind.action
     public var mark = Mark.none
     public var isEnabled = true
@@ -63,8 +64,10 @@ public struct WindowsMenuItem {
     private var rowHeight: Double { (fontSize * 1.7).rounded() }
     private var hasMarks: Bool { items.contains { $0.mark != .none } }
     private let titles: [DWTextLayout?]
+    private let subtitles: [DWTextLayout?]
     private let keys: [DWTextLayout?]
     private var tops: [Double] = []
+    private var heights: [Double] = []
     private var size = NSSize(width: 0, height: 0)
     private var hwnd: HWND?
     private var target: D2DNativeRenderTarget?
@@ -82,13 +85,17 @@ public struct WindowsMenuItem {
     private init(_ items: [WindowsMenuItem], owner: HWND, isDark: Bool, fontSize: Double, minimumWidth: Double = 0) {
         (self.items, self.owner, self.isDark, self.fontSize) = (items, owner, isDark, fontSize)
         titles = items.map { WindowsPainter.line($0.title, size: $0.kind == .header ? fontSize - 2 : fontSize, weight: $0.kind == .header ? 600 : 400, width: 600) }
+        subtitles = items.map { $0.subtitle.isEmpty ? nil : WindowsPainter.line($0.subtitle, size: max(10, fontSize - 2), weight: 400, width: 600) }
         keys = items.map { $0.keys.isEmpty ? nil : WindowsPainter.line($0.keys, size: fontSize) }
         var y = Self.padding
-        for item in items {
+        for (index, item) in items.enumerated() {
             tops.append(y)
-            y += item.kind == .separator ? 11 : rowHeight
+            let h: Double = item.kind == .separator ? 11 : (subtitles[index] != nil ? rowHeight + max(12, fontSize) : rowHeight)
+            heights.append(h)
+            y += h
         }
-        let widest = titles.map { $0?.size.width ?? 0 }.max() ?? 0, shortcuts = keys.map { $0?.size.width ?? 0 }.max() ?? 0
+        let widest = items.indices.map { max(titles[$0]?.size.width ?? 0, subtitles[$0]?.size.width ?? 0) }.max() ?? 0
+        let shortcuts = keys.map { $0?.size.width ?? 0 }.max() ?? 0
         let arrow = items.contains { $0.submenu != nil } ? 18.0 : 0
         size = NSSize(width: max(minimumWidth, (titleStart + widest + (shortcuts > 0 ? 24 + shortcuts : 0) + arrow + 18).rounded(.up)), height: y + Self.padding)
     }
@@ -179,11 +186,19 @@ public struct WindowsMenuItem {
                 painter.fill(x: 14, y: top + 5, width: size.width - 28, height: 1, .init(gray: isDark ? 1 : 0, isDark ? 0.15 : 0.12))
                 continue
             }
+            let h = heights[index]
             let isLit = highlighted == index || child?.index == index
-            if isLit { painter.fill(x: Self.padding, y: top, width: size.width - 2 * Self.padding, height: rowHeight, radius: 5, isDark ? .init(0.04, 0.518, 1) : .init(0, 0.478, 1)) }
+            if isLit { painter.fill(x: Self.padding, y: top, width: size.width - 2 * Self.padding, height: h, radius: 5, isDark ? .init(0.04, 0.518, 1) : .init(0, 0.478, 1)) }
             let base = isLit || isDark ? 1.0 : 0.0
-            let ink = WindowsPainter.Color(gray: base, item.kind == .header ? 0.5 : !item.isEnabled ? 0.27 : isLit ? 1 : 0.86), middle = top + rowHeight / 2
-            if let title = titles[index] { painter.draw(title, x: titleStart, y: (middle - title.size.height / 2).rounded(), ink) }
+            let ink = WindowsPainter.Color(gray: base, item.kind == .header ? 0.5 : !item.isEnabled ? 0.27 : isLit ? 1 : 0.86), middle = top + h / 2
+            if let subtitle = subtitles[index], let title = titles[index] {
+                let total = title.size.height + 1 + subtitle.size.height
+                let ty = (middle - total / 2).rounded()
+                painter.draw(title, x: titleStart, y: ty, ink)
+                painter.draw(subtitle, x: titleStart, y: ty + title.size.height + 1, .init(gray: base, !item.isEnabled ? 0.22 : isLit ? 0.85 : 0.5))
+            } else if let title = titles[index] {
+                painter.draw(title, x: titleStart, y: (middle - title.size.height / 2).rounded(), ink)
+            }
             if let keys = keys[index] {
                 painter.draw(keys, x: size.width - 14 - keys.size.width, y: (middle - keys.size.height / 2).rounded(), .init(gray: base, isLit ? 1 : 0.35))
             }
@@ -207,7 +222,7 @@ public struct WindowsMenuItem {
         let point = (x: x - origin.x, y: y - origin.y)
         guard point.x >= 0, point.y >= 0, point.x < size.width, point.y < size.height else { return nil }
         let index = items.indices.last { tops[$0] <= point.y }
-        return (self, index.flatMap { items[$0].isChoosable && point.y < tops[$0] + rowHeight ? $0 : nil })
+        return (self, index.flatMap { items[$0].isChoosable && point.y < tops[$0] + heights[$0] ? $0 : nil })
     }
 
     private var deepest: WindowsMenu { child?.menu.deepest ?? self }

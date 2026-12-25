@@ -59,10 +59,11 @@ import WinSDK
             }
         }
         let shownTitle = window.titleVisibility == .visible && !window.title.isEmpty ? window.title : nil
+        let centered = window.toolbar?.centeredItemIdentifiers ?? []
         for (index, part) in parts.enumerated() {
             let isLast = index == parts.count - 1
             let end = isLast ? width - Self.padding : (parts[index + 1].divider ?? width) - Self.padding
-            place(part.items, from: part.start, to: end, title: isLast ? shownTitle : nil)
+            place(part.items, from: part.start, to: end, title: isLast ? shownTitle : nil, centered: centered)
         }
         // Once placed, the views are in the window: they draw in it and take its look.
         for item in placed where item.view.window !== window {
@@ -71,21 +72,14 @@ import WinSDK
         }
     }
 
-    private func place(_ items: [NSToolbarItem], from start: Double, to end: Double, title text: String?) {
+    private func place(_ items: [NSToolbarItem], from start: Double, to end: Double, title text: String?,
+                       centered: Set<NSToolbarItem.Identifier>) {
         func piece(_ item: NSToolbarItem) -> Piece? {
             if item.itemIdentifier == .flexibleSpace { return .flexible }
             if item.itemIdentifier == .space { return .space }
             return (item.view as? NSView).map(Piece.view)
         }
         func isFlexible(_ piece: Piece) -> Bool { if case .flexible = piece { true } else { false } }
-        // The items that navigate go before the title, and the title pushes the others to the end.
-        var pieces = items.filter(\.isNavigational).compactMap(piece)
-        var rest = items.filter { !$0.isNavigational }.compactMap(piece)
-        if text != nil {
-            pieces.append(.title)
-            if !rest.contains(where: isFlexible) { rest.insert(.flexible, at: 0) }
-        }
-        pieces += rest
         let line = text.flatMap { titleLine($0, width: nil) }
         func length(_ piece: Piece) -> Double {
             switch piece {
@@ -95,6 +89,75 @@ import WinSDK
             case .title: line?.size.width ?? 0
             }
         }
+        func emit(_ piece: Piece, at x: Double, titleWidth: Double) -> Double {
+            switch piece {
+            case .view(let view):
+                let size = view.frame.size
+                let frame = NSRect(x: x.rounded(), y: ((Self.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+                view.frame = frame
+                placed.append(Placed(view: view, frame: frame))
+                return x + size.width
+            case .space:
+                return x + Self.fixedSpace
+            case .title:
+                if let text, titleWidth >= 24, let shown = titleWidth < (line?.size.width ?? 0) ? titleLine(text, width: titleWidth) : line {
+                    title = (shown, x.rounded(), ((Self.height - shown.size.height) / 2 - 0.5).rounded())
+                }
+                return x + titleWidth
+            case .flexible:
+                return x
+            }
+        }
+
+        // Items marked as centered (e.g. principal placement) stay in the middle of the section, clamped between left and right groups.
+        let centeredItems = items.filter { !$0.isNavigational && centered.contains($0.itemIdentifier) }
+        if !centeredItems.isEmpty {
+            var left = items.filter(\.isNavigational).compactMap(piece)
+            if text != nil { left.append(.title) }
+            let middle = centeredItems.compactMap(piece)
+            let right = items.filter { !$0.isNavigational && !centered.contains($0.itemIdentifier) }.compactMap(piece).filter { !isFlexible($0) }
+
+            let middleWidth = middle.reduce(0) { $0 + length($1) } + Double(max(0, middle.count - 1)) * Self.spacing
+            let rightWidth = right.reduce(0) { $0 + length($1) } + Double(max(0, right.count - 1)) * Self.spacing
+            let rightStart = max(start, end - rightWidth)
+
+            var leftSolid = left.reduce(0) { $0 + length($1) } + Double(max(0, left.count - 1)) * Self.spacing
+            let maxLeft = max(0, rightStart - start - middleWidth - (middle.isEmpty ? 0 : Self.spacing) - (right.isEmpty ? 0 : Self.spacing))
+            var titleWidth = line?.size.width ?? 0
+            if leftSolid > maxLeft, line != nil {
+                titleWidth = max(0, titleWidth - (leftSolid - maxLeft))
+                leftSolid = maxLeft
+            }
+
+            var x = start
+            for (index, piece) in left.enumerated() {
+                if index > 0 { x += Self.spacing }
+                x = emit(piece, at: x, titleWidth: titleWidth)
+            }
+            let leftEnd = left.isEmpty ? start : x + Self.spacing
+            let rightLimit = right.isEmpty ? end : rightStart - Self.spacing
+            let idealMidX = ((start + end) - middleWidth) / 2
+            var midX = min(max(idealMidX, leftEnd), max(leftEnd, rightLimit - middleWidth))
+            for (index, piece) in middle.enumerated() {
+                if index > 0 { midX += Self.spacing }
+                midX = emit(piece, at: midX, titleWidth: 0)
+            }
+            var rx = rightStart
+            for (index, piece) in right.enumerated() {
+                if index > 0 { rx += Self.spacing }
+                rx = emit(piece, at: rx, titleWidth: 0)
+            }
+            return
+        }
+
+        // The items that navigate go before the title, and the title pushes the others to the end.
+        var pieces = items.filter(\.isNavigational).compactMap(piece)
+        var rest = items.filter { !$0.isNavigational }.compactMap(piece)
+        if text != nil {
+            pieces.append(.title)
+            if !rest.contains(where: isFlexible) { rest.insert(.flexible, at: 0) }
+        }
+        pieces += rest
         let solid = pieces.filter { !isFlexible($0) }
         let used = solid.reduce(0) { $0 + length($1) } + Double(max(0, solid.count - 1)) * Self.spacing
         var room = end - start - used
@@ -114,23 +177,7 @@ import WinSDK
             }
             if !isFirst { x += Self.spacing }
             isFirst = false
-            switch piece {
-            case .view(let view):
-                let size = view.frame.size
-                let frame = NSRect(x: x.rounded(), y: ((Self.height - size.height) / 2).rounded(), width: size.width, height: size.height)
-                view.frame = frame
-                placed.append(Placed(view: view, frame: frame))
-                x += size.width
-            case .space:
-                x += Self.fixedSpace
-            case .title:
-                if let text, titleWidth >= 24, let shown = titleWidth < (line?.size.width ?? 0) ? titleLine(text, width: titleWidth) : line {
-                    title = (shown, x.rounded(), ((Self.height - shown.size.height) / 2 - 0.5).rounded())
-                }
-                x += titleWidth
-            case .flexible:
-                break
-            }
+            x = emit(piece, at: x, titleWidth: titleWidth)
         }
     }
 
