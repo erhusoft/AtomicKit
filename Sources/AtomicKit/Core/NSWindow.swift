@@ -246,12 +246,82 @@ open class NSWindow: NSResponder {
 
     /// Whether it is the window of a popover: no frame, and see-through but for the bubble.
     private(set) var isPopoverWindow = false
+    /// Whether it is a non-activating popup panel (e.g. text suggestions): never steals focus from its owner.
+    private(set) var isNonActivatingPanel = false
+    /// Tracks miniaturized state transitions for `didMiniaturizeNotification` / `didDeminiaturizeNotification`.
+    private var wasMiniaturized = false
     /// The popover it shows.
     weak var popover: NSPopover?
     /// Where its bubble is, when it is the window of a popover.
     var popoverBubble: WindowsPopoverBubble?
     /// Whether the window of a popover is to be drawn again.
     var isPopoverDisplayPending = false
+
+    public static let willCloseNotification = Notification.Name("NSWindowWillCloseNotification")
+    public static let didMiniaturizeNotification = Notification.Name("NSWindowDidMiniaturizeNotification")
+    public static let didDeminiaturizeNotification = Notification.Name("NSWindowDidDeminiaturizeNotification")
+    public static let didChangeVisibilityNotification = Notification.Name("NSWindowDidChangeVisibilityNotification")
+
+    public var isMiniaturized: Bool { hwnd.map { IsIconic($0) } ?? false }
+
+    /// Full monitor bounds and work area (excluding taskbar) in top-left screen coordinates.
+    public var screenMetrics: (bounds: NSRect, visible: NSRect) {
+        var info = MONITORINFO()
+        info.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
+        let monitor = hwnd.map { MonitorFromWindow($0, DWORD(MONITOR_DEFAULTTONEAREST)) }
+            ?? MonitorFromPoint(POINT(x: 0, y: 0), DWORD(MONITOR_DEFAULTTOPRIMARY))
+        guard GetMonitorInfoW(monitor, &info) else {
+            return (NSRect(x: 0, y: 0, width: 1920, height: 1080), NSRect(x: 0, y: 0, width: 1920, height: 1040))
+        }
+        let m = info.rcMonitor, w = info.rcWork
+        return (
+            NSRect(x: Double(m.left), y: Double(m.top), width: Double(m.right - m.left), height: Double(m.bottom - m.top)),
+            NSRect(x: Double(w.left), y: Double(w.top), width: Double(w.right - w.left), height: Double(w.bottom - w.top))
+        )
+    }
+
+    /// Sets window z-order level: `> 0` topmost (floating/modal), `0` normal, `< 0` bottom (desktop).
+    public func setTopLevel(_ level: Int) {
+        guard let hwnd else { return }
+        let insertAfter: HWND? = level > 0 ? HWND(bitPattern: -1) /* HWND_TOPMOST */
+            : level < 0 ? HWND(bitPattern: 1) /* HWND_BOTTOM */
+            : HWND(bitPattern: -2) /* HWND_NOTOPMOST */
+        SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
+    }
+
+    /// Applies SwiftUI `WindowBehaviors` to the native Win32 style flags and custom chrome buttons.
+    public func applyWindowBehaviors(canClose: Bool, canMinimize: Bool, canZoom: Bool, canResize: Bool) {
+        var mask = styleMask
+        if canClose { mask.insert(.closable) } else { mask.remove(.closable) }
+        if canMinimize { mask.insert(.miniaturizable) } else { mask.remove(.miniaturizable) }
+        if canResize { mask.insert(.resizable) } else { mask.remove(.resizable) }
+        styleMask = mask
+        guard let hwnd else { return }
+        var style = GetWindowLongPtrW(hwnd, GWL_STYLE)
+        if canMinimize { style |= LONG_PTR(WS_MINIMIZEBOX) } else { style &= ~LONG_PTR(WS_MINIMIZEBOX) }
+        if canZoom && canResize { style |= LONG_PTR(WS_MAXIMIZEBOX) } else { style &= ~LONG_PTR(WS_MAXIMIZEBOX) }
+        if canResize { style |= LONG_PTR(WS_THICKFRAME) } else { style &= ~LONG_PTR(WS_THICKFRAME) }
+        SetWindowLongPtrW(hwnd, GWL_STYLE, style)
+        InvalidateRect(hwnd, nil, false)
+    }
+
+    /// Creates a non-activating borderless popup panel (e.g. for text input suggestions).
+    public convenience init(nonActivatingPanelRect contentRect: NSRect) {
+        self.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        self.isNonActivatingPanel = true
+        self.createNativeWindow()
+    }
+
+    /// Shows a non-activating panel owned by `parent` without stealing keyboard focus.
+    public func orderFrontNonActivating(ownedBy parent: NSWindow) {
+        self.isVisible = true
+        guard let hwnd else { return }
+        if let parentHwnd = parent.hwnd {
+            SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, LONG_PTR(Int(bitPattern: UnsafeRawPointer(parentHwnd))))
+        }
+        ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+        InvalidateRect(hwnd, nil, false)
+    }
 
     /// The look the window asked for, or `nil` to follow the one of Windows.
     public var appearance: NSAppearance? {
@@ -483,6 +553,7 @@ open class NSWindow: NSResponder {
             ShowWindow(hwnd, SW_SHOW)
             SetForegroundWindow(hwnd)
         }
+        NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: self)
         #endif
     }
 
@@ -501,6 +572,7 @@ open class NSWindow: NSResponder {
         if let hwnd {
             ShowWindow(hwnd, SW_HIDE)
         }
+        NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: self)
         #endif
     }
 
@@ -549,6 +621,9 @@ open class NSWindow: NSResponder {
     }
 
     open func close() {
+        #if canImport(WinSDK)
+        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: self)
+        #endif
         self.orderOut(nil)
         if let backend {
             backend.close()
@@ -802,6 +877,14 @@ open class NSWindow: NSResponder {
         case UINT(WM_GETMINMAXINFO):
             let pMMI = UnsafeMutablePointer<MINMAXINFO>(bitPattern: Int(lParam))
             if let pMMI {
+                if window.minSize.width > 0 { pMMI.pointee.ptMinTrackSize.x = LONG(window.minSize.width.rounded(.up)) }
+                if window.minSize.height > 0 { pMMI.pointee.ptMinTrackSize.y = LONG(window.minSize.height.rounded(.up)) }
+                if window.maxSize.width.isFinite, window.maxSize.width < 100_000 {
+                    pMMI.pointee.ptMaxTrackSize.x = LONG(window.maxSize.width.rounded(.up))
+                }
+                if window.maxSize.height.isFinite, window.maxSize.height < 100_000 {
+                    pMMI.pointee.ptMaxTrackSize.y = LONG(window.maxSize.height.rounded(.up))
+                }
                 let hMonitor = MonitorFromWindow(hwnd, DWORD(MONITOR_DEFAULTTONEAREST))
                 var mi = MONITORINFO()
                 mi.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
@@ -815,6 +898,9 @@ open class NSWindow: NSResponder {
             }
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
         #endif
+
+        case UINT(WM_MOUSEACTIVATE) where window.isNonActivatingPanel:
+            return LRESULT(MA_NOACTIVATE)
 
         case UINT(WM_ERASEBKGND):
             // Returning 1 informs Windows that the background is completely handled by our Direct2D engine
@@ -914,13 +1000,13 @@ open class NSWindow: NSResponder {
             // Check if clicking on macOS traffic light buttons (Y: 12..26, Diameter: 14)
             if window.hasOwnTitlebar && y >= 12.0 && y <= 26.0 {
                 if x >= 12.0 && x <= 26.0 {
-                    window.close()
+                    if window.styleMask.contains(.closable) { window.close() }
                     return 0
                 } else if x >= 32.0 && x <= 46.0 {
-                    window.miniaturize(nil)
+                    if window.styleMask.contains(.miniaturizable) { window.miniaturize(nil) }
                     return 0
                 } else if x >= 52.0 && x <= 66.0 {
-                    window.zoom(nil)
+                    if window.styleMask.contains(.resizable) { window.zoom(nil) }
                     return 0
                 }
             }
@@ -1065,7 +1151,15 @@ open class NSWindow: NSResponder {
             let newHeight = Double((lParam >> 16) & 0xFFFF)
             // If window is minimized (wParam == SIZE_MINIMIZED, or size is 0), do not resize render target to 0
             if wParam == 1 /* SIZE_MINIMIZED */ || newWidth <= 0 || newHeight <= 0 {
+                if wParam == 1, !window.wasMiniaturized {
+                    window.wasMiniaturized = true
+                    NotificationCenter.default.post(name: NSWindow.didMiniaturizeNotification, object: window)
+                }
                 return 0
+            }
+            if window.wasMiniaturized {
+                window.wasMiniaturized = false
+                NotificationCenter.default.post(name: NSWindow.didDeminiaturizeNotification, object: window)
             }
             window.frame = NSRect(x: window.frame.origin.x, y: window.frame.origin.y, width: newWidth, height: newHeight)
             let titlebarOffset: Double = window.reservesTitlebar ? 38.0 : 0.0
@@ -1196,6 +1290,7 @@ open class NSWindow: NSResponder {
         NSWindow.registerWindowClassIfNeeded(hInstance: hInstance)
         
         if isPopoverWindow { return createPopoverWindow(className: className, hInstance: hInstance) }
+        if isNonActivatingPanel { return createNonActivatingPanelWindow(className: className, hInstance: hInstance) }
         var dwStyle: DWORD = DWORD(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME)
         if styleMask.contains(.miniaturizable) {
             dwStyle |= DWORD(WS_MINIMIZEBOX)
@@ -1247,6 +1342,21 @@ open class NSWindow: NSResponder {
         guard let hwnd else { return }
         SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(Int(bitPattern: Unmanaged.passUnretained(self).toOpaque())))
         renderTarget = D2DNativeRenderTarget(layeredWindow: UnsafeMutableRawPointer(hwnd),
+                                             size: NSSize(width: max(1, frame.size.width), height: max(1, frame.size.height)))
+    }
+
+    /// A borderless popup window that never takes focus from its owner (e.g. text input suggestions).
+    private func createNonActivatingPanelWindow(className: String, hInstance: HINSTANCE?) {
+        className.withCString(encodedAs: UTF16.self) { classPtr in
+            hwnd = CreateWindowExW(DWORD(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE), classPtr, nil, DWORD(0x8000_0000) /* WS_POPUP */,
+                                   Int32(frame.origin.x), Int32(frame.origin.y), Int32(max(1, frame.size.width)), Int32(max(1, frame.size.height)),
+                                   nil, nil, hInstance, nil)
+        }
+        guard let hwnd else { return }
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(Int(bitPattern: Unmanaged.passUnretained(self).toOpaque())))
+        var corners: DWORD = 2
+        DwmSetWindowAttribute(hwnd, 33, &corners, DWORD(MemoryLayout<DWORD>.size))
+        renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd),
                                              size: NSSize(width: max(1, frame.size.width), height: max(1, frame.size.height)))
     }
     #endif
