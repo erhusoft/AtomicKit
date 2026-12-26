@@ -100,6 +100,12 @@ public final class NSImage: @unchecked Sendable {
         self.pixelsWide = pixelsWide
         self.pixelsHigh = pixelsHigh
     }
+
+    /// Whether only the shape of the image counts, and the views draw it in the foreground color
+    /// (`AppKit.NSImage.isTemplate`).
+    public var isTemplate = false
+    /// A description of the image for the assistive technologies (`AppKit.NSImage.accessibilityDescription`).
+    public var accessibilityDescription: String?
     #endif
 
     public init(size: NSSize) {
