@@ -23,6 +23,14 @@ import WinSDK
 }
 
 /// The singleton application manager, running the Win32 message loop on Windows (`AppKit.NSApplication`).
+// Los puentes de OLE Drag & Drop y UI Automation que AtomicUI pone para cada ventana.
+// WM_GETOBJECT y el mensaje de invocación de UIA llegan aquí desde el WndProc.
+public enum NSWindowInterop {
+    nonisolated(unsafe) public static var uiaGetObject: ((UnsafeMutableRawPointer, Int64, Int64) -> Int64)?
+    nonisolated(unsafe) public static var uiaInvoke: ((UnsafeMutableRawPointer, Int) -> Void)?
+}
+
+/// The singleton application manager, running the Win32 message loop on Windows (`AppKit.NSApplication`).
 @MainActor @preconcurrency
 public final class NSApplication {
     public struct ModalResponse: RawRepresentable, Equatable, Hashable, Sendable {

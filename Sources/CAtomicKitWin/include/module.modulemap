@@ -1,0 +1,4 @@
+module CAtomicKitWin [system] {
+    header "CAtomicKitWin.h"
+    export *
+}
