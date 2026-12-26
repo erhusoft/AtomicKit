@@ -132,6 +132,7 @@ extension NSCursor {
         case .pointingHand, .openHand, .closedHand: 32649
         case .resizeLeftRight: 32644
         case .resizeUpDown: 32645
+        case .crosshair: 32515
         }
         SetCursor(LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: number)))
     }

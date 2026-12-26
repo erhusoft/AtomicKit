@@ -352,6 +352,7 @@ open class NSWindow: NSResponder {
         return active == hwnd || hasActivePopover(active)
     }
     private var isTrackingPointer = false
+    private var hasMouseCapture = false
     #endif
 
     #if canImport(Darwin)
@@ -767,7 +768,7 @@ open class NSWindow: NSResponder {
         height: Double,
         isMaximized: Bool
     ) -> NSWindowHitTestResult {
-        let resizeBorderWidth: Double = 8.0
+        let resizeBorderWidth: Double = 5.0
         let titlebarHeight: Double = 38.0
 
         if !isMaximized {
@@ -869,7 +870,7 @@ open class NSWindow: NSResponder {
         className.withCString(encodedAs: UTF16.self) { classPtr in
             var wc = WNDCLASSEXW()
             wc.cbSize = UINT(MemoryLayout<WNDCLASSEXW>.size)
-            wc.style = UINT(CS_HREDRAW | CS_VREDRAW)
+            wc.style = UINT(CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS)
             wc.lpfnWndProc = { (hwnd, uMsg, wParam, lParam) -> LRESULT in
                 return NSWindow.handleWin32Message(hwnd: hwnd, uMsg: uMsg, wParam: wParam, lParam: lParam)
             }
@@ -1007,6 +1008,7 @@ open class NSWindow: NSResponder {
                 return 0
             }
             SetCapture(hwnd)
+            window.hasMouseCapture = true
             window.sendEvent(NSEvent(type: .leftMouseDown, location: NSPoint(x: x, y: y), modifierFlags: WindowsEventLoop.modifiers, timestamp: WindowsEventLoop.time, clickCount: 2))
             return 0
 
@@ -1034,6 +1036,7 @@ open class NSWindow: NSResponder {
 
             // What is dragged out of the window is still followed.
             SetCapture(hwnd)
+            window.hasMouseCapture = true
             window.sendEvent(NSEvent(type: .leftMouseDown, location: NSPoint(x: x, y: y), modifierFlags: WindowsEventLoop.modifiers, timestamp: WindowsEventLoop.time))
             return 0
 
@@ -1094,9 +1097,18 @@ open class NSWindow: NSResponder {
 
             let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
             let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
+            window.hasMouseCapture = false
             ReleaseCapture()
             let event = NSEvent(type: .leftMouseUp, location: NSPoint(x: x, y: y), modifierFlags: WindowsEventLoop.modifiers, timestamp: WindowsEventLoop.time)
             window.sendEvent(event)
+            return 0
+
+        case UINT(WM_CAPTURECHANGED):
+            if window.hasMouseCapture {
+                window.hasMouseCapture = false
+                let event = NSEvent(type: .leftMouseUp, location: NSPoint(x: -1, y: -1), modifierFlags: WindowsEventLoop.modifiers, timestamp: WindowsEventLoop.time)
+                window.sendEvent(event)
+            }
             return 0
 
         case UINT(WM_MOUSEMOVE):

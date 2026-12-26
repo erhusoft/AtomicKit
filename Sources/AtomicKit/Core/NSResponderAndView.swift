@@ -61,6 +61,7 @@ public enum NSCursorStyle: Equatable, Hashable, Sendable {
     case resizeUpDown
     case openHand
     case closedHand
+    case crosshair
 }
 
 /// A view element inside a window hierarchy (`AppKit.NSView`).

@@ -24,6 +24,7 @@ open class NSCursor {
     public static let resizeUpDown = NSCursor(style: .resizeUpDown)
     public static let openHand = NSCursor(style: .openHand)
     public static let closedHand = NSCursor(style: .closedHand)
+    public static let crosshair = NSCursor(style: .crosshair)
 
     public init(style: NSCursorStyle) {
         self.style = style
@@ -64,6 +65,7 @@ open class NSCursor {
         case .resizeUpDown: return .resizeUpDown
         case .openHand: return .openHand
         case .closedHand: return .closedHand
+        case .crosshair: return .crosshair
         }
     }
     #endif
