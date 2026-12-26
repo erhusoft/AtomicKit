@@ -576,6 +576,8 @@ open class NSWindow: NSResponder {
             SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
             ShowWindow(hwnd, SW_SHOW)
             SetForegroundWindow(hwnd)
+            InvalidateRect(hwnd, nil, false)
+            UpdateWindow(hwnd)
         }
         NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: self)
         #endif
@@ -1408,14 +1410,22 @@ open class NSWindow: NSResponder {
                 if let hwnd {
                     let ptr = Int(bitPattern: Unmanaged.passUnretained(self).toOpaque())
                     SetWindowLongPtrW(hwnd, GWLP_USERDATA, LONG_PTR(ptr))
-                    // Initialize hardware Direct2D Native Render Target
-                    let initialSize = NSSize(width: Double(frame.size.width), height: Double(frame.size.height))
-                    self.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: initialSize)
+                    updateDwmDarkMode(hwnd)
                 }
 
                 var margins = MARGINS(cxLeftWidth: 1, cxRightWidth: 1, cyTopHeight: 1, cyBottomHeight: 1)
                 DwmExtendFrameIntoClientArea(hwnd, &margins)
                 SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
+
+                if let hwnd {
+                    var client = RECT()
+                    GetClientRect(hwnd, &client)
+                    let cw = max(1.0, Double(client.right - client.left))
+                    let ch = max(1.0, Double(client.bottom - client.top))
+                    let initialSize = NSSize(width: cw > 1 ? cw : max(1.0, Double(frame.size.width)),
+                                             height: ch > 1 ? ch : max(1.0, Double(frame.size.height)))
+                    self.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: initialSize)
+                }
             }
         }
     }

@@ -39,6 +39,7 @@ extension NSWindow {
         placeAttachedSheet()
         EnableWindow(hwnd, false)
         InvalidateRect(hwnd, nil, false)
+        UpdateWindow(hwnd)
         sheet.makeKeyAndOrderFront(nil)
     }
 
@@ -89,7 +90,10 @@ extension NSWindow {
                      Int32(frame.size.height.rounded()), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
         if attachedSheet != nil { placeAttachedSheet() }
         sheetParent?.placeAttachedSheet()
-        if flag { InvalidateRect(hwnd, nil, false) }
+        if flag {
+            InvalidateRect(hwnd, nil, false)
+            UpdateWindow(hwnd)
+        }
     }
 
     /// Where the window is on the screen, with y going down as in Windows.
