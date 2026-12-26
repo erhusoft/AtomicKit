@@ -45,10 +45,11 @@ open class NSStatusItem {
     fileprivate var nativeItem: AppKit.NSStatusItem?
     private var actionTarget: _StatusItemActionTarget?
     #elseif canImport(WinSDK)
+    fileprivate struct WeakStatusItem { weak var item: NSStatusItem? }
     fileprivate var trayHwnd: HWND?
     fileprivate var trayID: UINT = 0
     fileprivate static var nextTrayID: UINT = 1
-    fileprivate static var trayItems: [HWND: NSStatusItem] = [:]
+    fileprivate static var trayItems: [HWND: WeakStatusItem] = [:]
     private static var trayClassRegistered = false
     private static let trayClassName = Array("AtomicTrayMessageWindow".utf16) + [0]
     private static let trayCallbackMessage = UINT(WM_APP + 1)
@@ -116,7 +117,7 @@ open class NSStatusItem {
                 if msg == NSStatusItem.trayCallbackMessage, let hwnd {
                     let event = UInt32(lParam & 0xFFFF)
                     if event == UInt32(WM_LBUTTONUP) || event == UInt32(WM_RBUTTONUP) {
-                        MainActor.assumeIsolated { NSStatusItem.trayItems[hwnd]?.onAction?() }
+                        MainActor.assumeIsolated { NSStatusItem.trayItems[hwnd]?.item?.onAction?() }
                     }
                     return 0
                 }
@@ -138,7 +139,7 @@ open class NSStatusItem {
         trayHwnd = hwnd
         trayID = Self.nextTrayID
         Self.nextTrayID &+= 1
-        Self.trayItems[hwnd] = self
+        Self.trayItems[hwnd] = WeakStatusItem(item: self)
 
         var nid = NOTIFYICONDATAW()
         nid.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
@@ -180,6 +181,10 @@ open class NSStatusItem {
         Self.trayItems[hwnd] = nil
         trayHwnd = nil
         DestroyWindow(hwnd)
+    }
+
+    isolated deinit {
+        removeWindowsTrayIcon()
     }
 
     /// Screen cursor position when the tray icon was clicked, in top-left screen coordinates.

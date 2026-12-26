@@ -9,6 +9,7 @@
 #include <uiautomationcoreapi.h>
 #include <vector>
 #include <string>
+#include <unordered_map>
 
 // Los ids de propiedades viven en UIAutomationClient.h, que no enlaza el shim.
 enum UiaProperty : PROPERTYID {
@@ -44,16 +45,27 @@ struct UiaNode {
 
 struct UiaState {
     CRITICAL_SECTION lock;
-    std::vector<UiaNode> nodes;
-    HWND hwnd = nullptr;
-    bool attached = false;
+    std::unordered_map<HWND, std::vector<UiaNode>> trees;
+    bool initialized = false;
 
     static UiaState& of() {
         static UiaState state;
         return state;
     }
-    UiaNode const* find(int32_t id) {
-        for (auto& node : nodes) if (node.id == id) return &node;
+    void ensureLock() {
+        if (!initialized) {
+            InitializeCriticalSection(&lock);
+            initialized = true;
+        }
+    }
+    const std::vector<UiaNode>* nodesOf(HWND window) const {
+        auto it = trees.find(window);
+        return it == trees.end() ? nullptr : &it->second;
+    }
+    UiaNode const* find(HWND window, int32_t id) const {
+        auto* nodes = nodesOf(window);
+        if (!nodes) return nullptr;
+        for (auto const& node : *nodes) if (node.id == id) return &node;
         return nullptr;
     }
 };
@@ -68,8 +80,9 @@ class UiaElement : public IRawElementProviderSimple, public IRawElementProviderF
 
     UiaNode snapshot() {
         auto& state = UiaState::of();
+        state.ensureLock();
         EnterCriticalSection(&state.lock);
-        UiaNode const* node = state.find(id);
+        UiaNode const* node = state.find(hwnd, id);
         UiaNode copy = node ? *node : UiaNode();
         if (node) copy.name = node->name;
         LeaveCriticalSection(&state.lock);
@@ -208,31 +221,33 @@ public:
         if (!out) return E_POINTER;
         *out = nullptr;
         auto& state = UiaState::of();
+        state.ensureLock();
         EnterCriticalSection(&state.lock);
-        UiaNode const* me = state.find(id);
+        auto* nodes = state.nodesOf(hwnd);
+        UiaNode const* me = state.find(hwnd, id);
         int32_t target = -1;
-        if (me) {
+        if (nodes && me) {
             switch (direction) {
             case NavigateDirection_Parent: target = me->parent; break;
             case NavigateDirection_FirstChild: {
-                for (auto const& node : state.nodes) if (node.parent == id) { target = node.id; break; }
+                for (auto const& node : *nodes) if (node.parent == id) { target = node.id; break; }
                 break;
             }
             case NavigateDirection_LastChild: {
-                for (auto it = state.nodes.rbegin(); it != state.nodes.rend(); ++it)
+                for (auto it = nodes->rbegin(); it != nodes->rend(); ++it)
                     if (it->parent == id) { target = it->id; break; }
                 break;
             }
             case NavigateDirection_NextSibling: case NavigateDirection_PreviousSibling: {
-                for (size_t i = 0; i < state.nodes.size(); ++i) {
-                    if (state.nodes[i].id != id) continue;
+                for (size_t i = 0; i < nodes->size(); ++i) {
+                    if ((*nodes)[i].id != id) continue;
                     if (direction == NavigateDirection_NextSibling) {
-                        for (size_t j = i + 1; j < state.nodes.size(); ++j) {
-                            if (state.nodes[j].parent == me->parent) { target = state.nodes[j].id; break; }
+                        for (size_t j = i + 1; j < nodes->size(); ++j) {
+                            if ((*nodes)[j].parent == me->parent) { target = (*nodes)[j].id; break; }
                         }
                     } else {
                         for (size_t j = i; j > 0; --j) {
-                            if (state.nodes[j - 1].parent == me->parent) { target = state.nodes[j - 1].id; break; }
+                            if ((*nodes)[j - 1].parent == me->parent) { target = (*nodes)[j - 1].id; break; }
                         }
                     }
                     break;
@@ -262,22 +277,19 @@ public:
 
 void atkwin_uia_attach(void* hwnd) {
     auto& state = UiaState::of();
-    if (!state.attached) {
-        InitializeCriticalSection(&state.lock);
-        state.attached = true;
-    }
+    state.ensureLock();
     EnterCriticalSection(&state.lock);
-    state.hwnd = static_cast<HWND>(hwnd);
+    state.trees[static_cast<HWND>(hwnd)];
     LeaveCriticalSection(&state.lock);
 }
 
 void atkwin_uia_set_tree(void* hwnd, const AtkUiaNode* nodes, int32_t count) {
     auto& state = UiaState::of();
-    if (!state.attached) atkwin_uia_attach(hwnd);
+    state.ensureLock();
     EnterCriticalSection(&state.lock);
-    state.hwnd = static_cast<HWND>(hwnd);
-    state.nodes.clear();
-    state.nodes.reserve(static_cast<size_t>(count));
+    auto& list = state.trees[static_cast<HWND>(hwnd)];
+    list.clear();
+    list.reserve(static_cast<size_t>(count));
     for (int32_t i = 0; i < count; ++i) {
         UiaNode node;
         node.id = nodes[i].id;
@@ -287,19 +299,16 @@ void atkwin_uia_set_tree(void* hwnd, const AtkUiaNode* nodes, int32_t count) {
         node.x = nodes[i].x; node.y = nodes[i].y;
         node.w = nodes[i].w; node.h = nodes[i].h;
         node.isButton = nodes[i].isButton != 0;
-        state.nodes.push_back(std::move(node));
+        list.push_back(std::move(node));
     }
     LeaveCriticalSection(&state.lock);
 }
 
 void atkwin_uia_detach(void* hwnd) {
     auto& state = UiaState::of();
-    if (!state.attached) return;
+    if (!state.initialized) return;
     EnterCriticalSection(&state.lock);
-    if (state.hwnd == static_cast<HWND>(hwnd)) {
-        state.nodes.clear();
-        state.hwnd = nullptr;
-    }
+    state.trees.erase(static_cast<HWND>(hwnd));
     LeaveCriticalSection(&state.lock);
 }
 
@@ -307,9 +316,14 @@ int64_t atkwin_uia_getobject(void* hwnd, int64_t wparam, int64_t lparam) {
     atkwin_ole_init();
     if (static_cast<long>(lparam) != static_cast<long>(UiaRootObjectId)) return 0;
     auto& state = UiaState::of();
-    if (!state.attached) return 0;
-    auto root = new UiaElement(static_cast<HWND>(hwnd), 0, true);
-    LRESULT result = UiaReturnRawElementProvider(static_cast<HWND>(hwnd), static_cast<WPARAM>(wparam), static_cast<LPARAM>(lparam), root);
+    if (!state.initialized) return 0;
+    HWND window = static_cast<HWND>(hwnd);
+    EnterCriticalSection(&state.lock);
+    bool present = state.trees.find(window) != state.trees.end();
+    LeaveCriticalSection(&state.lock);
+    if (!present) return 0;
+    auto root = new UiaElement(window, 0, true);
+    LRESULT result = UiaReturnRawElementProvider(window, static_cast<WPARAM>(wparam), static_cast<LPARAM>(lparam), root);
     root->Release();
     return static_cast<int64_t>(result);
 }

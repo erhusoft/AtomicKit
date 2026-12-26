@@ -43,16 +43,20 @@ public:
                 textGlobal = GlobalAlloc(GMEM_MOVEABLE, static_cast<SIZE_T>(wchars) * sizeof(WCHAR));
                 if (textGlobal) {
                     auto dst = static_cast<WCHAR*>(GlobalLock(textGlobal));
-                    MultiByteToWideChar(CP_UTF8, 0, text, -1, dst, wchars);
-                    GlobalUnlock(textGlobal);
+                    if (dst) {
+                        MultiByteToWideChar(CP_UTF8, 0, text, -1, dst, wchars);
+                        GlobalUnlock(textGlobal);
+                    }
                 }
             }
         }
         idGlobal = GlobalAlloc(GMEM_MOVEABLE, sizeof(uint64_t));
         if (idGlobal) {
             auto dst = static_cast<uint64_t*>(GlobalLock(idGlobal));
-            *dst = payloadId;
-            GlobalUnlock(idGlobal);
+            if (dst) {
+                *dst = payloadId;
+                GlobalUnlock(idGlobal);
+            }
         }
     }
 
@@ -66,8 +70,8 @@ public:
         if (riid == IID_IUnknown || riid == IID_IDataObject) { *out = static_cast<IDataObject*>(this); AddRef(); return S_OK; }
         *out = nullptr; return E_NOINTERFACE;
     }
-    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
-    ULONG STDMETHODCALLTYPE Release() override { ULONG left = --refs; if (!left) delete this; return left; }
+    ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs)); }
+    ULONG STDMETHODCALLTYPE Release() override { ULONG left = static_cast<ULONG>(InterlockedDecrement(&refs)); if (!left) delete this; return left; }
 
     HRESULT STDMETHODCALLTYPE GetData(FORMATETC* format, STGMEDIUM* medium) override {
         if (!format || !medium) return E_POINTER;
@@ -124,8 +128,8 @@ public:
         if (riid == IID_IUnknown || riid == IID_IDropSource) { *out = static_cast<IDropSource*>(this); AddRef(); return S_OK; }
         *out = nullptr; return E_NOINTERFACE;
     }
-    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
-    ULONG STDMETHODCALLTYPE Release() override { ULONG left = --refs; if (!left) delete this; return left; }
+    ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs)); }
+    ULONG STDMETHODCALLTYPE Release() override { ULONG left = static_cast<ULONG>(InterlockedDecrement(&refs)); if (!left) delete this; return left; }
     HRESULT STDMETHODCALLTYPE QueryContinueDrag(BOOL escape, DWORD keys) override {
         if (escape) return DRAGDROP_S_CANCEL;
         if (!(keys & (MK_LBUTTON | MK_RBUTTON))) return DRAGDROP_S_DROP;
@@ -149,8 +153,8 @@ public:
         if (riid == IID_IUnknown || riid == IID_IDropTarget) { *out = static_cast<IDropTarget*>(this); AddRef(); return S_OK; }
         *out = nullptr; return E_NOINTERFACE;
     }
-    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs; }
-    ULONG STDMETHODCALLTYPE Release() override { ULONG left = --refs; if (!left) delete this; return left; }
+    ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs)); }
+    ULONG STDMETHODCALLTYPE Release() override { ULONG left = static_cast<ULONG>(InterlockedDecrement(&refs)); if (!left) delete this; return left; }
 
     static POINTL pointOf(POINT pt) { POINTL p; p.x = pt.x; p.y = pt.y; return p; }
 
@@ -196,17 +200,24 @@ private:
         *id = 0; text[0] = 0;
         FORMATETC privateQuery = { static_cast<CLIPFORMAT>(privateFormat()), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
         STGMEDIUM medium = {};
-        if (SUCCEEDED(data->GetData(&privateQuery, &medium)) && medium.hGlobal) {
-            auto src = static_cast<uint64_t*>(GlobalLock(medium.hGlobal));
-            if (src) { *id = *src; GlobalUnlock(medium.hGlobal); }
+        if (SUCCEEDED(data->GetData(&privateQuery, &medium))) {
+            if (medium.tymed == TYMED_HGLOBAL && medium.hGlobal) {
+                auto src = static_cast<uint64_t*>(GlobalLock(medium.hGlobal));
+                if (src) { *id = *src; GlobalUnlock(medium.hGlobal); }
+            }
             ReleaseStgMedium(&medium);
-            return;
+            if (*id != 0) return;
         }
+        medium = {};
         FORMATETC textQuery = { CF_UNICODETEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
-        if (SUCCEEDED(data->GetData(&textQuery, &medium)) && medium.hGlobal) {
-            auto src = static_cast<WCHAR*>(GlobalLock(medium.hGlobal));
-            if (src) WideCharToMultiByte(CP_UTF8, 0, src, -1, text, static_cast<int>(textSize), nullptr, nullptr);
-            GlobalUnlock(medium.hGlobal);
+        if (SUCCEEDED(data->GetData(&textQuery, &medium))) {
+            if (medium.tymed == TYMED_HGLOBAL && medium.hGlobal) {
+                auto src = static_cast<WCHAR*>(GlobalLock(medium.hGlobal));
+                if (src) {
+                    WideCharToMultiByte(CP_UTF8, 0, src, -1, text, static_cast<int>(textSize), nullptr, nullptr);
+                    GlobalUnlock(medium.hGlobal);
+                }
+            }
             ReleaseStgMedium(&medium);
         }
     }
