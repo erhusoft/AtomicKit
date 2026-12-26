@@ -98,5 +98,25 @@ extension NSWindow {
         GetWindowRect(hwnd, &shown)
         return NSRect(x: Double(shown.left), y: Double(shown.top), width: Double(shown.right - shown.left), height: Double(shown.bottom - shown.top))
     }
+
+    /// Cleans up sheet registries if this window closes while owning or being a sheet.
+    func detachSheetsOnClose() {
+        let key = ObjectIdentifier(self)
+        if let sheet = WindowsSheets.sheets.removeValue(forKey: key) {
+            let sheetKey = ObjectIdentifier(sheet)
+            WindowsSheets.parents[sheetKey] = nil
+            WindowsSheets.handlers[sheetKey] = nil
+        }
+        if let parent = WindowsSheets.parents.removeValue(forKey: key) {
+            if WindowsSheets.sheets[ObjectIdentifier(parent)] === self {
+                WindowsSheets.sheets[ObjectIdentifier(parent)] = nil
+            }
+            WindowsSheets.handlers[key] = nil
+            if let parentHwnd = parent.hwnd {
+                EnableWindow(parentHwnd, true)
+                InvalidateRect(parentHwnd, nil, false)
+            }
+        }
+    }
 }
 #endif

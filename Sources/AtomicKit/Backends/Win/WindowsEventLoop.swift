@@ -136,12 +136,41 @@ extension NSCursor {
         SetCursor(LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: number)))
     }
 
-    nonisolated(unsafe) private static var handles: [ObjectIdentifier: HCURSOR] = [:]
+    private struct CursorCacheEntry {
+        weak var image: NSImage?
+        let handle: HCURSOR
+        var lastUsed: UInt64
+    }
 
-    /// The cursor of Windows made of the pixels of an image, made once and kept for as long as the image lives.
+    nonisolated(unsafe) private static var handles: [ObjectIdentifier: CursorCacheEntry] = [:]
+    nonisolated(unsafe) private static var cursorTick: UInt64 = 0
+    private static let maxCachedCursors = 64
+
+    /// The cursor of Windows made of the pixels of an image, bounded and destroyed when the image is gone or evicted.
     static func cursorHandle(of image: NSImage, hotSpot: NSPoint) -> HCURSOR? {
         let key = ObjectIdentifier(image)
-        if let kept = handles[key] { return kept }
+        cursorTick &+= 1
+        if var kept = handles[key] {
+            if kept.image === image {
+                kept.lastUsed = cursorTick
+                handles[key] = kept
+                return kept.handle
+            }
+            DestroyIcon(kept.handle)
+            handles[key] = nil
+        }
+        // Purge entries whose NSImage has been deallocated.
+        if handles.count >= maxCachedCursors / 2 {
+            for (k, entry) in handles where entry.image == nil {
+                DestroyIcon(entry.handle)
+                handles[k] = nil
+            }
+        }
+        if handles.count >= maxCachedCursors,
+           let oldest = handles.min(by: { $0.value.lastUsed < $1.value.lastUsed }) {
+            DestroyIcon(oldest.value.handle)
+            handles[oldest.key] = nil
+        }
         let width = image.pixelsWide, height = image.pixelsHigh
         guard width > 0, height > 0 else { return nil }
         // The pixels of the image are red first; the ones of a cursor of Windows are blue first, and the alpha is
@@ -170,13 +199,13 @@ extension NSCursor {
             DeleteObject(color)
             return nil
         }
-        var icon = ICONINFO(fIcon: WindowsBool(true), xHotspot: UINT(hotSpot.x), yHotspot: UINT(hotSpot.y),
+        var icon = ICONINFO(fIcon: WindowsBool(false), xHotspot: UINT(hotSpot.x), yHotspot: UINT(hotSpot.y),
                             hbmMask: mask, hbmColor: color)
         let made = CreateIconIndirect(&icon)
         DeleteObject(mask)
         DeleteObject(color)
         guard let made else { return nil }
-        handles[key] = made
+        handles[key] = CursorCacheEntry(image: image, handle: made, lastUsed: cursorTick)
         return made
     }
 }

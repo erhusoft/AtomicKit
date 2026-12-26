@@ -4,6 +4,7 @@ import AtomicGraphics
 #if canImport(Darwin)
 import ObjectiveC
 import CoreFoundation
+import CoreGraphics
 import class AppKit.NSColor
 
 // MARK: - Global Dynamic Class Registrations
@@ -348,37 +349,26 @@ public final class MacWindowBridge {
 
     /// Creates a native CGImage directly from pixel memory without disk, BMP encoding or intermediate representations.
     private func createCGImageDirect(from pixels: [UInt32], width: Int, height: Int) -> AnyObject? {
-        guard let handle = self.cgHandle else { return nil }
-
-        guard let symColorSpace = dlsym(handle, "CGColorSpaceCreateDeviceRGB"),
-              let symProvider = dlsym(handle, "CGDataProviderCreateWithData"),
-              let symCGImage = dlsym(handle, "CGImageCreate"),
-              let symCSRelease = dlsym(handle, "CGColorSpaceRelease"),
-              let symProvRelease = dlsym(handle, "CGDataProviderRelease") else {
-            return nil
-        }
-
-        typealias CSCreateFn = @convention(c) () -> UnsafeMutableRawPointer?
-        typealias ProvCreateFn = @convention(c) (UnsafeMutableRawPointer?, UnsafeRawPointer?, Int, (@convention(c) (UnsafeMutableRawPointer?, UnsafeRawPointer?, Int) -> Void)?) -> UnsafeMutableRawPointer?
-        typealias CGImageCreateFn = @convention(c) (Int, Int, Int, Int, Int, UnsafeMutableRawPointer?, UInt32, UnsafeMutableRawPointer?, UnsafePointer<Double>?, Bool, Int32) -> AnyObject?
-        typealias ReleaseFn = @convention(c) (UnsafeMutableRawPointer?) -> Void
-
-        let csFn = unsafeBitCast(symColorSpace, to: CSCreateFn.self)
-        let provFn = unsafeBitCast(symProvider, to: ProvCreateFn.self)
-        let imgFn = unsafeBitCast(symCGImage, to: CGImageCreateFn.self)
-        let csRelFn = unsafeBitCast(symCSRelease, to: ReleaseFn.self)
-        let provRelFn = unsafeBitCast(symProvRelease, to: ReleaseFn.self)
-
-        guard let cs = csFn() else { return nil }
-        defer { csRelFn(cs) }
-
-        var pixelsCopy = pixels
-        guard let prov = provFn(nil, &pixelsCopy, pixelsCopy.count * 4, nil) else { return nil }
-        defer { provRelFn(prov) }
-
-        // kCGBitmapByteOrder32Little (4 << 12) | kCGImageAlphaPremultipliedFirst (2)
-        let bitmapInfo: UInt32 = (4 << 12) | 2
-        return imgFn(width, height, 8, 32, width * 4, cs, bitmapInfo, prov, nil, false, 0)
+        guard width > 0, height > 0, pixels.count >= width * height else { return nil }
+        let byteCount = width * height * 4
+        let data = pixels.withUnsafeBytes { Data($0.prefix(byteCount)) } as CFData
+        guard let provider = CGDataProvider(data: data) else { return nil }
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        // kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst
+        let bitmapInfo = CGBitmapInfo(rawValue: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue)
+        return CGImage(
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bitsPerPixel: 32,
+            bytesPerRow: width * 4,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo,
+            provider: provider,
+            decode: nil,
+            shouldInterpolate: false,
+            intent: .defaultIntent
+        )
     }
 
     // MARK: - Native Resize Handling (Coalesced / Debounced)

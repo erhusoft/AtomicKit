@@ -373,6 +373,11 @@ open class NSWindow: NSResponder {
 
     public var contentView: NSView? {
         didSet {
+            if let oldValue, oldValue !== contentView {
+                oldValue.window = nil
+                if oldValue.nextResponder === self { oldValue.nextResponder = nil }
+                oldValue.viewDidMoveToWindow()
+            }
             contentView?.window = self
             contentView?.nextResponder = self
             #if canImport(WinSDK)
@@ -642,11 +647,24 @@ open class NSWindow: NSResponder {
         macBridge = nil
         #endif
         #if canImport(WinSDK)
+        detachSheetsOnClose()
+        closeAttachedPopoversOnClose()
         if let hwnd {
+            let key = UInt(bitPattern: hwnd)
+            if WindowsDnDRouter.shared.routes[key] != nil {
+                WindowsDnDRouter.shared.unregister(hwnd: key)
+            }
+            WindowsUIA.shared.detach(hwnd: key)
             self.hwnd = nil
+            self.renderTarget = nil
             DestroyWindow(hwnd)
+        } else {
+            self.renderTarget = nil
         }
         #endif
+        if contentView != nil {
+            contentView = nil
+        }
         NSApplication.shared.windows.removeAll { $0 === self }
     }
 
@@ -1287,7 +1305,15 @@ open class NSWindow: NSResponder {
             return 0
 
         case UINT(WM_DESTROY):
+            window.detachSheetsOnClose()
+            window.closeAttachedPopoversOnClose()
+            let key = UInt(bitPattern: hwnd)
+            if WindowsDnDRouter.shared.routes[key] != nil {
+                WindowsDnDRouter.shared.unregister(hwnd: key)
+            }
+            WindowsUIA.shared.detach(hwnd: key)
             window.renderTarget = nil
+            window.hwnd = nil
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0)
             #if canImport(WinSDK)
             NSApplication.shared.windows.removeAll { $0 === window }

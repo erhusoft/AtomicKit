@@ -190,6 +190,14 @@ extension NSPopover {
 }
 
 extension NSWindow {
+    /// Closes any popovers owned by or hosted in this window when it is being closed/destroyed.
+    func closeAttachedPopoversOnClose() {
+        let owned = WindowsPopovers.shown.filter { $0.windowsView?.window === self || $0.windowsWindow === self }
+        for popover in owned {
+            popover.windowsClose()
+        }
+    }
+
     /// The popovers come with this window, where it moves.
     func placeAttachedPopovers() {
         for popover in WindowsPopovers.shown where popover.windowsView?.window === self { popover.windowsPlace() }

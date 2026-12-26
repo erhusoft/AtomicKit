@@ -9,7 +9,7 @@ import WinSDK
 /// Base responder for handling user events (`AppKit.NSResponder`).
 @MainActor @preconcurrency
 open class NSResponder {
-    public var nextResponder: NSResponder?
+    public weak var nextResponder: NSResponder?
 
     public init() {}
 
