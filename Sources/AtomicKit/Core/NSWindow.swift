@@ -377,6 +377,41 @@ open class NSWindow: NSResponder {
         var dark: DWORD = isDark ? 1 : 0
         DwmSetWindowAttribute(hwnd, 20, &dark, DWORD(MemoryLayout<DWORD>.size))
     }
+
+    /// Width of the leading translucent sidebar backdrop strip on Windows 11 (0 = disabled).
+    public private(set) var sidebarBackdropWidth: Double = 0
+    /// Whether Windows 11 DWM Acrylic backdrop is currently active for the sidebar.
+    public private(set) var isSidebarBackdropActive: Bool = false
+    private var dwmBackdropApplied: Bool = false
+
+    /// Enables or updates the translucent Windows 11 DWM Acrylic backdrop behind the sidebar strip.
+    public func setSidebarBackdropWidth(_ width: Double) {
+        let clamped = max(0, width)
+        let wantsBackdrop = clamped > 0
+        guard abs(clamped - sidebarBackdropWidth) > 0.5 || wantsBackdrop != dwmBackdropApplied else { return }
+        sidebarBackdropWidth = clamped
+        guard let hwnd, !isPopoverWindow, !isNonActivatingPanel, !isSheetWindow else {
+            isSidebarBackdropActive = false
+            return
+        }
+        if wantsBackdrop, !dwmBackdropApplied {
+            var margins = MARGINS(cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1)
+            DwmExtendFrameIntoClientArea(hwnd, &margins)
+            // 3 = DWMSBT_TRANSIENTWINDOW (Acrylic: real translucent behind-window blur matching macOS sidebar).
+            var backdrop: DWORD = 3
+            let hr = DwmSetWindowAttribute(hwnd, 38, &backdrop, DWORD(MemoryLayout<DWORD>.size))
+            dwmBackdropApplied = true
+            isSidebarBackdropActive = (hr == 0)
+        } else if !wantsBackdrop, dwmBackdropApplied {
+            var backdrop: DWORD = 1 // DWMSBT_NONE
+            DwmSetWindowAttribute(hwnd, 38, &backdrop, DWORD(MemoryLayout<DWORD>.size))
+            var margins = MARGINS(cxLeftWidth: 1, cxRightWidth: 1, cyTopHeight: 1, cyBottomHeight: 1)
+            DwmExtendFrameIntoClientArea(hwnd, &margins)
+            dwmBackdropApplied = false
+            isSidebarBackdropActive = false
+        }
+        InvalidateRect(hwnd, nil, false)
+    }
     /// The current pointer position in the window's client coordinates (top-left origin on Windows).
     public var mouseLocationOutsideOfEventStream: NSPoint {
         var pt = POINT()
@@ -1363,6 +1398,19 @@ open class NSWindow: NSResponder {
                 if window.isPopoverWindow {
                     rt.clear(color: CGColor(red: 0, green: 0, blue: 0, alpha: 0))
                     window.paintPopoverBubble(in: rt)
+                } else if window.isSidebarBackdropActive, window.sidebarBackdropWidth > 0 {
+                    // Leave the sidebar strip transparent so Windows 11 DWM Acrylic shines through;
+                    // paint the rest of the window with the opaque window background.
+                    rt.clear(color: CGColor(red: 0, green: 0, blue: 0, alpha: 0))
+                    let sbW = window.sidebarBackdropWidth
+                    let fullW = window.frame.size.width
+                    let fullH = window.frame.size.height
+                    if fullW > sbW {
+                        (rt as? D2DNativeRenderTarget)?.fillRectangle(
+                            CGRect(x: sbW, y: 0, width: fullW - sbW, height: fullH),
+                            color: window.windowsBackground
+                        )
+                    }
                 } else {
                     rt.clear(color: window.windowsBackground)
                 }
@@ -1389,6 +1437,8 @@ open class NSWindow: NSResponder {
                     // Render target lost or failed, recreate on next frame
                     let currentSize = NSSize(width: window.frame.size.width, height: window.frame.size.height)
                     if currentSize.width > 0 && currentSize.height > 0 {
+                        // Release the previous DirectComposition target before binding a new one to the same HWND.
+                        window.renderTarget = nil
                         window.renderTarget = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: currentSize)
                         // The frame that failed is not on the screen: it is drawn again with the new target.
                         InvalidateRect(hwnd, nil, false)
@@ -1453,8 +1503,10 @@ open class NSWindow: NSResponder {
 
         className.withCString(encodedAs: UTF16.self) { classPtr in
             title.withCString(encodedAs: UTF16.self) { titlePtr in
+                // WS_EX_NOREDIRECTIONBITMAP (0x00200000) suppresses the opaque black GDI redirection surface
+                // so DWM Acrylic/Mica backdrops show cleanly through transparent DirectComposition pixels.
                 let hwnd = CreateWindowExW(
-                    DWORD(WS_EX_APPWINDOW),
+                    DWORD(WS_EX_APPWINDOW) | DWORD(0x0020_0000),
                     classPtr,
                     titlePtr,
                     dwStyle,
@@ -1479,7 +1531,7 @@ open class NSWindow: NSResponder {
                 DwmExtendFrameIntoClientArea(hwnd, &margins)
                 SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
 
-                if let hwnd {
+                if let hwnd, self.renderTarget == nil {
                     var client = RECT()
                     GetClientRect(hwnd, &client)
                     let cw = max(1.0, Double(client.right - client.left))
