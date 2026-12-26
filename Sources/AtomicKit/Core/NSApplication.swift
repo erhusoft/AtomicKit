@@ -10,8 +10,16 @@ import WinSDK
 // MARK: - Application & Win32 Message Loop
 
 /// Application delegate protocol (`AppKit.NSApplicationDelegate`).
-public protocol NSApplicationDelegate: AnyObject {
+@MainActor public protocol NSApplicationDelegate: AnyObject {
     func applicationDidFinishLaunching(_ notification: Any)
+
+    /// Whether the process ends when the last window of the app closes (`AppKit`'s
+    /// `applicationShouldTerminateAfterLastWindowClosed`), which is so unless the delegate says otherwise.
+    func applicationShouldTerminateAfterLastWindowClosed() -> Bool
+}
+
+@MainActor extension NSApplicationDelegate {
+    public func applicationShouldTerminateAfterLastWindowClosed() -> Bool { true }
 }
 
 /// The singleton application manager, running the Win32 message loop on Windows (`AppKit.NSApplication`).

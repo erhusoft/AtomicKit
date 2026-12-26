@@ -1273,7 +1273,9 @@ open class NSWindow: NSResponder {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0)
             #if canImport(WinSDK)
             NSApplication.shared.windows.removeAll { $0 === window }
-            if NSApplication.shared.windows.isEmpty {
+            // The process ends with the last window only when the delegate of the app says so, as on the Mac.
+            if NSApplication.shared.windows.isEmpty,
+               NSApplication.shared.delegate?.applicationShouldTerminateAfterLastWindowClosed() ?? true {
                 PostQuitMessage(0)
             }
             #endif
