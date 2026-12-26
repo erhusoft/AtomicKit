@@ -132,5 +132,12 @@ open class NSView: NSResponder {
 
     open var isFlipped: Bool { false }
     open var fittingSize: NSSize { frame.size }
+
+    #if os(Windows)
+    /// The context of AtomicGraphics with which `draw` paints into the window of the hosting view, while the drawing
+    /// lasts. Its commands are in the coordinates of the view: the hosting view puts it here, and takes it away when
+    /// the drawing is over, translating its commands to where the view is.
+    public weak var drawingContext: AtomicGraphics.CGContext?
+    #endif
 }
 
