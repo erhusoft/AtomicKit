@@ -327,11 +327,19 @@ open class NSWindow: NSResponder {
     public var appearance: NSAppearance? {
         didSet {
             guard appearance != oldValue else { return }
-            if isPopoverWindow { setNeedsPopoverDisplay() } else if let hwnd { InvalidateRect(hwnd, nil, false) }
+            if isPopoverWindow { setNeedsPopoverDisplay() } else if let hwnd {
+                updateDwmDarkMode(hwnd)
+                InvalidateRect(hwnd, nil, false)
+            }
             toolbarAppearanceDidChange()
         }
     }
     public var isDark: Bool { appearance.map { $0.name == .darkAqua } ?? WindowsAppearance.isDark }
+
+    func updateDwmDarkMode(_ hwnd: HWND) {
+        var dark: DWORD = isDark ? 1 : 0
+        DwmSetWindowAttribute(hwnd, 20, &dark, DWORD(MemoryLayout<DWORD>.size))
+    }
     /// The current pointer position in the window's client coordinates (top-left origin on Windows).
     public var mouseLocationOutsideOfEventStream: NSPoint {
         var pt = POINT()
@@ -360,6 +368,7 @@ open class NSWindow: NSResponder {
     }
     private var isTrackingPointer = false
     private var hasMouseCapture = false
+    private var lastDragPaintTime: Double = 0
     #endif
 
     #if canImport(Darwin)
@@ -1148,6 +1157,13 @@ open class NSWindow: NSResponder {
                 timestamp: WindowsEventLoop.time
             )
             window.sendEvent(event)
+            if isDragging {
+                let now = WindowsEventLoop.time
+                if now - window.lastDragPaintTime >= 0.008 {
+                    window.lastDragPaintTime = now
+                    UpdateWindow(hwnd)
+                }
+            }
             return 0
 
         case UINT(WM_MOUSEWHEEL), UINT(WM_MOUSEHWHEEL):
@@ -1167,6 +1183,7 @@ open class NSWindow: NSResponder {
                 deltaX: isAcross ? -delta : modifiers.contains(.shift) ? delta : 0,
                 deltaY: isAcross || modifiers.contains(.shift) ? 0 : delta
             ))
+            UpdateWindow(hwnd)
             return 0
 
         case UINT(WM_KEYDOWN) where wParam == WPARAM(VK_ESCAPE) && window.popover != nil:
@@ -1237,6 +1254,9 @@ open class NSWindow: NSResponder {
             window.renderTarget?.resize(size: NSSize(width: newWidth, height: newHeight))
             #endif
             InvalidateRect(hwnd, nil, false)
+            #if canImport(WinSDK)
+            UpdateWindow(hwnd)
+            #endif
             return 0
 
         case UINT(WM_MOVE):
