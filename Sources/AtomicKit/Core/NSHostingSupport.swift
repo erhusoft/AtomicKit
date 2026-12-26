@@ -29,6 +29,20 @@ open class NSCursor {
         self.style = style
     }
 
+    #if os(Windows)
+    /// The image the cursor draws, when it is one of a picture instead of a shape.
+    public private(set) var image: NSImage?
+    /// The point of the picture that sits on the pointer, from its top left corner.
+    public private(set) var hotSpot = NSPoint(x: 0, y: 0)
+
+    /// A cursor that draws an image of AtomicKit (`AppKit.NSCursor(image:hotSpot:)`).
+    public convenience init(image: NSImage, hotSpot: NSPoint) {
+        self.init(style: .arrow)
+        self.image = image
+        self.hotSpot = hotSpot
+    }
+    #endif
+
     /// Makes this cursor the current pointer cursor.
     open func set() {
         Self.current = self

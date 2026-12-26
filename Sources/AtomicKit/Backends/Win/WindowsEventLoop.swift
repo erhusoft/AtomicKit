@@ -122,6 +122,10 @@ import WinSDK
 extension NSCursor {
     /// Shows it. Windows has no hands that grab: the one that points stands for them.
     func show() {
+        if let image, let handle = NSCursor.cursorHandle(of: image, hotSpot: hotSpot) {
+            SetCursor(handle)
+            return
+        }
         let number: UInt = switch style {
         case .arrow: 32512
         case .iBeam: 32513
@@ -130,6 +134,50 @@ extension NSCursor {
         case .resizeUpDown: 32645
         }
         SetCursor(LoadCursorW(nil, UnsafePointer<WCHAR>(bitPattern: number)))
+    }
+
+    nonisolated(unsafe) private static var handles: [ObjectIdentifier: HCURSOR] = [:]
+
+    /// The cursor of Windows made of the pixels of an image, made once and kept for as long as the image lives.
+    static func cursorHandle(of image: NSImage, hotSpot: NSPoint) -> HCURSOR? {
+        let key = ObjectIdentifier(image)
+        if let kept = handles[key] { return kept }
+        let width = image.pixelsWide, height = image.pixelsHigh
+        guard width > 0, height > 0 else { return nil }
+        // The pixels of the image are red first; the ones of a cursor of Windows are blue first, and the alpha is
+        // theirs, without multiplying. The mask is of zeros: the alpha of the color says what shows.
+        var bgra = [UInt8](repeating: 0, count: width * height * 4)
+        for index in stride(from: 0, to: bgra.count, by: 4) {
+            bgra[index] = image.pixels[index + 2]
+            bgra[index + 1] = image.pixels[index + 1]
+            bgra[index + 2] = image.pixels[index]
+            bgra[index + 3] = image.pixels[index + 3]
+        }
+        var info = BITMAPINFO()
+        info.bmiHeader.biSize = UINT(MemoryLayout<BITMAPINFOHEADER>.size)
+        info.bmiHeader.biWidth = LONG(width)
+        info.bmiHeader.biHeight = -LONG(height)
+        info.bmiHeader.biPlanes = 1
+        info.bmiHeader.biBitCount = 32
+        info.bmiHeader.biCompression = UINT(BI_RGB)
+        var bits: UnsafeMutableRawPointer? = nil
+        guard let color = CreateDIBSection(nil, &info, UINT(DIB_RGB_COLORS), &bits, nil, 0), let bits else {
+            return nil
+        }
+        memcpy(bits, bgra, bgra.count)
+        let zeros = [UInt8](repeating: 0, count: ((width + 15) / 8 * 4) * height)
+        guard let mask = CreateBitmap(INT32(width), INT32(height), 1, 1, zeros) else {
+            DeleteObject(color)
+            return nil
+        }
+        var icon = ICONINFO(fIcon: WindowsBool(true), xHotspot: UINT(hotSpot.x), yHotspot: UINT(hotSpot.y),
+                            hbmMask: mask, hbmColor: color)
+        let made = CreateIconIndirect(&icon)
+        DeleteObject(mask)
+        DeleteObject(color)
+        guard let made else { return nil }
+        handles[key] = made
+        return made
     }
 }
 #endif
