@@ -309,6 +309,7 @@ open class NSWindow: NSResponder {
     public convenience init(nonActivatingPanelRect contentRect: NSRect) {
         self.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         self.isNonActivatingPanel = true
+        self.minSize = .zero
         self.createNativeWindow()
     }
 
@@ -321,6 +322,7 @@ open class NSWindow: NSResponder {
         }
         ShowWindow(hwnd, SW_SHOWNOACTIVATE)
         InvalidateRect(hwnd, nil, false)
+        UpdateWindow(hwnd)
     }
 
     /// The look the window asked for, or `nil` to follow the one of Windows.
