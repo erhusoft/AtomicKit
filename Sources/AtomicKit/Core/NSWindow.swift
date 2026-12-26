@@ -1123,6 +1123,11 @@ open class NSWindow: NSResponder {
             window.popover?.performClose(nil)
             return 0
 
+        case UINT(0x010D) /* WM_IME_STARTCOMPOSITION */, UINT(0x010E) /* WM_IME_ENDCOMPOSITION */, UINT(0x010F) /* WM_IME_COMPOSITION */:
+            // The IME manages its own window of composition, and the text that commits arrives as WM_CHAR: the
+            // messages go their way, with the keyboard where it is.
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
         case UINT(WM_KEYDOWN), UINT(WM_SYSKEYDOWN):
             // The characters it types are already waiting: they come together with the key.
             var typed: [UInt16] = [], next = MSG()
