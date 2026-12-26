@@ -53,6 +53,7 @@ extension NSWindow {
             EnableWindow(hwnd, true)
             InvalidateRect(hwnd, nil, false)
             SetForegroundWindow(hwnd)
+            SetFocus(hwnd)
         }
         sheet.orderOut(nil)
         makeKey()

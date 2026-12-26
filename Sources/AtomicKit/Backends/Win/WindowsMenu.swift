@@ -153,6 +153,8 @@ public struct WindowsMenuItem {
         DwmSetWindowAttribute(hwnd, 33, &corners, DWORD(MemoryLayout<DWORD>.size))
         target = D2DNativeRenderTarget(hwnd: UnsafeMutableRawPointer(hwnd), size: size)
         ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+        paint()
+        UpdateWindow(hwnd)
         return true
     }
 

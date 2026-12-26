@@ -332,6 +332,13 @@ open class NSWindow: NSResponder {
         }
     }
     public var isDark: Bool { appearance.map { $0.name == .darkAqua } ?? WindowsAppearance.isDark }
+    /// The current pointer position in the window's client coordinates (top-left origin on Windows).
+    public var mouseLocationOutsideOfEventStream: NSPoint {
+        var pt = POINT()
+        guard GetCursorPos(&pt), let hwnd else { return .zero }
+        ScreenToClient(hwnd, &pt)
+        return NSPoint(x: Double(pt.x), y: Double(pt.y))
+    }
     let painter = WindowsPainter()
     /// Where the items and the title of the toolbar go, when the title bar is over the content.
     let toolbarLayout = WindowsToolbarLayout()
@@ -832,7 +839,8 @@ open class NSWindow: NSResponder {
             characters: event.characters,
             keyCode: event.keyCode,
             deltaX: event.deltaX,
-            deltaY: event.deltaY
+            deltaY: event.deltaY,
+            clickCount: event.clickCount
         )
         #if os(Windows)
         localEvent.isARepeat = event.isARepeat

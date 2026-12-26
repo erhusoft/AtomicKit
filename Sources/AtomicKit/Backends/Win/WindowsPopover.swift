@@ -164,7 +164,10 @@ extension NSPopover {
         window.orderOut(nil)
         if let parent {
             // The window it came from takes the keyboard again, if the popover had it.
-            if wasActive, let hwnd = parent.hwnd { SetForegroundWindow(hwnd) }
+            if wasActive, let hwnd = parent.hwnd {
+                SetForegroundWindow(hwnd)
+                SetFocus(hwnd)
+            }
             parent.makeKey()
             if let hwnd = parent.hwnd { InvalidateRect(hwnd, nil, false) }
         }
