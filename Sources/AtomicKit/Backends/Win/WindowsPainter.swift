@@ -6,8 +6,18 @@ import Foundation
 /// Draws what AtomicKit has of its own, the title bars and the menus, with Direct2D.
 @MainActor final class WindowsPainter {
     private let canvas = D2DCanvasCreate()!
+    private var cachedTitleLine: (title: String, width: Double, line: DWTextLayout)?
 
     isolated deinit { D2DCanvasDestroy(canvas) }
+
+    func titleLine(_ text: String, width: Double) -> DWTextLayout? {
+        if let cached = cachedTitleLine, cached.title == text, cached.width == width {
+            return cached.line
+        }
+        guard let line = Self.line(text, size: 13, weight: 600, width: width) else { return nil }
+        cachedTitleLine = (text, width, line)
+        return line
+    }
 
     struct Color {
         var red, green, blue, alpha: Double
@@ -105,7 +115,7 @@ extension NSWindow {
                 painter.lines([(56.2, 16.2), (60.4, 16.2), (56.2, 20.4)], width: nil, ink)
                 painter.lines([(61.8, 21.8), (57.6, 21.8), (61.8, 17.6)], width: nil, ink)
             }
-            if !isOver, !title.isEmpty, titleVisibility == .visible, let line = WindowsPainter.line(title, size: 13, weight: 600, width: max(0, width - 160)) {
+            if !isOver, !title.isEmpty, titleVisibility == .visible, let line = painter.titleLine(title, width: max(0, width - 160)) {
                 let size = line.size
                 painter.draw(line, x: ((width - size.width) / 2).rounded(), y: ((height - size.height) / 2 - 0.5).rounded(),
                              .init(gray: isDark ? 1 : 0, isActive ? 0.85 : 0.4))
