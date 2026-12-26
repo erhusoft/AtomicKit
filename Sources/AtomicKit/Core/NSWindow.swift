@@ -45,6 +45,7 @@ private final class _NativeAppKitViewProxy: NSView {
 open class NSWindow: NSResponder {
     private var _frame: NSRect
     private var _title: String = ""
+    private var _subtitle: String = ""
     private var _styleMask: NSWindowStyleMask
     private var _titlebarAppearsTransparent: Bool = false
     private var _titleVisibility: TitleVisibility = .visible
@@ -84,6 +85,26 @@ open class NSWindow: NSResponder {
             _title = newValue
             #if canImport(AppKit)
             nativeAppKitWindow?.title = newValue
+            #elseif canImport(WinSDK)
+            toolbarItemsDidChange()
+            #endif
+        }
+    }
+
+    public var subtitle: String {
+        get {
+            #if canImport(AppKit)
+            if let native = nativeAppKitWindow { return native.subtitle }
+            #endif
+            return _subtitle
+        }
+        set {
+            guard newValue != _subtitle else { return }
+            _subtitle = newValue
+            #if canImport(AppKit)
+            nativeAppKitWindow?.subtitle = newValue
+            #elseif canImport(WinSDK)
+            toolbarItemsDidChange()
             #endif
         }
     }
@@ -133,6 +154,8 @@ open class NSWindow: NSResponder {
             _titleVisibility = newValue
             #if canImport(AppKit)
             nativeAppKitWindow?.titleVisibility = newValue == .hidden ? .hidden : .visible
+            #elseif canImport(WinSDK)
+            toolbarItemsDidChange()
             #endif
         }
     }
@@ -154,6 +177,7 @@ open class NSWindow: NSResponder {
             return _toolbarStyle
         }
         set {
+            let changed = _toolbarStyle != newValue
             _toolbarStyle = newValue
             #if canImport(AppKit)
             if let native = nativeAppKitWindow {
@@ -164,6 +188,11 @@ open class NSWindow: NSResponder {
                 case .unified: native.toolbarStyle = .unified
                 case .unifiedCompact: native.toolbarStyle = .unifiedCompact
                 }
+            }
+            #elseif canImport(WinSDK)
+            if changed {
+                placeContent()
+                toolbarItemsDidChange()
             }
             #endif
         }
@@ -209,6 +238,7 @@ open class NSWindow: NSResponder {
             return _toolbar
         }
         set {
+            let changed = _toolbar !== newValue
             _toolbar = newValue
             #if canImport(AppKit)
             if let native = nativeAppKitWindow {
@@ -217,6 +247,11 @@ open class NSWindow: NSResponder {
                 } else {
                     native.toolbar = nil
                 }
+            }
+            #elseif canImport(WinSDK)
+            if changed {
+                placeContent()
+                toolbarItemsDidChange()
             }
             #endif
         }
@@ -356,9 +391,9 @@ open class NSWindow: NSResponder {
     public var isTitlebarOverContent = false {
         didSet { if isTitlebarOverContent != oldValue { placeContent() } }
     }
-    private func placeContent() {
-        let top = reservesTitlebar ? Self.titlebarHeight : 0
-        contentView?.frame = NSRect(x: 0, y: top, width: frame.size.width, height: max(0, frame.size.height - top))
+    func placeContent() {
+        let top = reservedTopHeight
+        contentView?.frame = popoverContentFrame ?? NSRect(x: 0, y: top, width: frame.size.width, height: max(0, frame.size.height - top))
         if let hwnd { InvalidateRect(hwnd, nil, false) }
     }
     /// Whether it is the window that is being used.
@@ -412,7 +447,11 @@ open class NSWindow: NSResponder {
             if let popoverFrame {
                 contentView?.frame = popoverFrame
             } else if isUnderTitlebar {
+                #if canImport(WinSDK)
+                let titlebarOffset: Double = reservedTopHeight
+                #else
                 let titlebarOffset: Double = 38.0
+                #endif
                 let contentHeight = max(0.0, frame.size.height - titlebarOffset)
                 contentView?.frame = NSRect(x: 0, y: titlebarOffset, width: frame.size.width, height: contentHeight)
             } else {
@@ -423,7 +462,7 @@ open class NSWindow: NSResponder {
     }
 
     /// Whether the content begins under the title bar that the window draws itself.
-    private var reservesTitlebar: Bool {
+    var reservesTitlebar: Bool {
         #if canImport(WinSDK)
         if backend == nil { return hasOwnTitlebar && !isTitlebarOverContent }
         #endif
@@ -742,7 +781,15 @@ open class NSWindow: NSResponder {
         }
         #endif
         self.frame = NSRect(origin: frame.origin, size: clamped)
+        #if canImport(WinSDK)
+        if backend == nil {
+            placeContent()
+        } else {
+            contentView?.frame = NSRect(origin: .zero, size: clamped)
+        }
+        #else
         contentView?.frame = NSRect(origin: .zero, size: clamped)
+        #endif
         contentView?.layout()
         if let backend {
             backend.setContentSize(clamped)
@@ -770,12 +817,21 @@ open class NSWindow: NSResponder {
         isMaximized = false
         #endif
 
+        #if canImport(WinSDK)
+        let barHeight = (backend == nil && hasOwnTitlebar) ? effectiveToolbarHeight : 38.0
+        let btnTop = (backend == nil && hasOwnTitlebar) ? (trafficLightY - 0.5) : 12.0
+        #else
+        let barHeight = 38.0
+        let btnTop = 12.0
+        #endif
         return NSWindow.chromeHitTestResult(
             localX: clientPoint.x,
             localY: clientPoint.y,
             width: frame.size.width,
             height: frame.size.height,
-            isMaximized: isMaximized
+            isMaximized: isMaximized,
+            titlebarHeight: barHeight,
+            trafficLightTop: btnTop
         )
     }
 
@@ -786,10 +842,11 @@ open class NSWindow: NSResponder {
         localY: Double,
         width: Double,
         height: Double,
-        isMaximized: Bool
+        isMaximized: Bool,
+        titlebarHeight: Double = 38.0,
+        trafficLightTop: Double = 12.0
     ) -> NSWindowHitTestResult {
         let resizeBorderWidth: Double = 5.0
-        let titlebarHeight: Double = 38.0
 
         if !isMaximized {
             // Check resize borders around client bounds only when not maximized
@@ -809,9 +866,9 @@ open class NSWindow: NSResponder {
         }
 
         if localY <= titlebarHeight {
-            // Traffic light buttons (Close: 12..26, Min: 32..46, Zoom: 52..66; Y: 12..26) are client area.
-            let btnTop = 12.0
-            let btnBottom = 26.0
+            // Traffic light buttons (Close: 12..26, Min: 32..46, Zoom: 52..66) are client area.
+            let btnTop = trafficLightTop
+            let btnBottom = trafficLightTop + 14.0
             if localY >= btnTop && localY <= btnBottom {
                 if localX >= 12.0 && localX <= 26.0 {
                     return .client
@@ -987,7 +1044,7 @@ open class NSWindow: NSResponder {
                 #endif
 
                 // Si el cursor está sobre la zona de los semáforos, SIEMPRE devolver HTCLIENT para que lleguen los clicks normales
-                if window.hasOwnTitlebar && clientPoint.y <= 38.0 && clientPoint.x <= 72.0 {
+                if window.hasOwnTitlebar && clientPoint.y <= window.trafficLightStripHeight && clientPoint.x <= 72.0 {
                     return LRESULT(HTCLIENT)
                 }
 
@@ -1024,7 +1081,8 @@ open class NSWindow: NSResponder {
             let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
             let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
             // Si el doble click es en la barra de título (pero fuera de los semáforos), alternar zoom/maximizar
-            if window.hasOwnTitlebar && y <= 38.0 && x > 72.0 && window.toolbarView(at: NSPoint(x: x, y: y)) == nil {
+            let inTrafficLights = y <= window.trafficLightStripHeight && x <= 72.0
+            if window.hasOwnTitlebar && y <= window.effectiveToolbarHeight && !inTrafficLights && window.toolbarView(at: NSPoint(x: x, y: y)) == nil {
                 window.zoom(nil)
                 return 0
             }
@@ -1038,8 +1096,9 @@ open class NSWindow: NSResponder {
             let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
             let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
 
-            // Check if clicking on macOS traffic light buttons (Y: 12..26, Diameter: 14)
-            if window.hasOwnTitlebar && y >= 12.0 && y <= 26.0 {
+            // Check if clicking on macOS traffic light buttons (Diameter: 14)
+            let tlTop = window.trafficLightY - 0.5
+            if window.hasOwnTitlebar && y >= tlTop && y <= tlTop + 14.0 {
                 if x >= 12.0 && x <= 26.0 {
                     if window.styleMask.contains(.closable) { window.close() }
                     return 0
@@ -1136,9 +1195,9 @@ open class NSWindow: NSResponder {
             let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
             let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
 
-            // Check traffic light hover area: Y: 0..38, X: 0..72
+            // Check traffic light hover area
             let wasHovered = window.isTrafficLightHovered
-            let isHovered = window.hasOwnTitlebar && (y <= 38.0 && x <= 72.0 && x >= 8.0)
+            let isHovered = window.hasOwnTitlebar && (y <= window.trafficLightStripHeight && x <= 72.0 && x >= 8.0)
             if wasHovered != isHovered {
                 window.isTrafficLightHovered = isHovered
                 #if canImport(WinSDK)
@@ -1239,7 +1298,7 @@ open class NSWindow: NSResponder {
                 NotificationCenter.default.post(name: NSWindow.didDeminiaturizeNotification, object: window)
             }
             window.frame = NSRect(x: window.frame.origin.x, y: window.frame.origin.y, width: newWidth, height: newHeight)
-            let titlebarOffset: Double = window.reservesTitlebar ? 38.0 : 0.0
+            let titlebarOffset: Double = window.reservedTopHeight
             let contentHeight = max(0.0, newHeight - titlebarOffset)
             window.contentView?.frame = window.popoverContentFrame ?? NSRect(x: 0, y: titlebarOffset, width: newWidth, height: contentHeight)
             window.contentView?.layout()
@@ -1311,11 +1370,14 @@ open class NSWindow: NSResponder {
                 // Draw user hosted content
                 window.contentView?.draw(dirtyRect)
 
-                // The items and the title of the toolbar, over the content.
+                // Titlebar background (and plain-window centered title when no toolbar is active).
+                if window.hasOwnTitlebar { window.paintTitlebarBackground(in: rt) }
+
+                // The items and the title/subtitle of the toolbar.
                 window.paintToolbar(in: rt, dirtyRect: dirtyRect)
 
-                // Draw native macOS titlebar chrome overlay if window has standard titled/closable chrome
-                if window.hasOwnTitlebar { window.paintTitlebar(in: rt) }
+                // macOS traffic light buttons on top of titlebar/toolbar.
+                if window.hasOwnTitlebar { window.paintTrafficLights(in: rt) }
 
                 // Dimmed under a sheet, title bar included.
                 window.paintSheetDimming(in: rt)

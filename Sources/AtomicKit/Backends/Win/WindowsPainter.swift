@@ -89,15 +89,28 @@ extension NSWindow {
         isDark ? CGColor(red: 40 / 255, green: 40 / 255, blue: 40 / 255, alpha: 1) : CGColor(red: 246 / 255, green: 246 / 255, blue: 246 / 255, alpha: 1)
     }
 
-    /// The title bar of the Mac, with its three buttons.
-    func paintTitlebar(in target: any D2DRenderTargetBackend) {
-        let width = frame.size.width.rounded(.down), height = Self.titlebarHeight, isDark = isDark
-        let isOver = isTitlebarOverContent
-        painter.paint(target, size: NSSize(width: isOver ? 76 : width, height: height)) {
-            if !isOver {
-                painter.fill(x: 0, y: 0, width: width, height: height, .init(gray: isDark ? 0.196 : 0.965))
-                painter.fill(x: 0, y: height - 1, width: width, height: 1, .init(gray: 0, isDark ? 0.45 : 0.12))
+    /// Background and separator of a non-over-content titlebar, plus centered title when no toolbar is shown.
+    func paintTitlebarBackground(in target: any D2DRenderTargetBackend) {
+        guard !isTitlebarOverContent else { return }
+        let width = frame.size.width.rounded(.down), height = effectiveToolbarHeight, isDark = isDark
+        let bgShade = isActive ? (isDark ? 0.215 : 0.965) : (isDark ? 0.165 : 0.945)
+        painter.paint(target, size: NSSize(width: width, height: height)) {
+            painter.fill(x: 0, y: 0, width: width, height: height, .init(gray: bgShade))
+            painter.fill(x: 0, y: height - 1, width: width, height: 1, .init(gray: 0, isDark ? 0.55 : 0.12))
+            if !showsToolbar, !title.isEmpty, titleVisibility == .visible, let line = painter.titleLine(title, width: max(0, width - 160)) {
+                let size = line.size
+                painter.draw(line, x: ((width - size.width) / 2).rounded(), y: ((height - size.height) / 2 - 0.5).rounded(),
+                             .init(gray: isDark ? 1 : 0, isActive ? 0.85 : 0.4))
             }
+        }
+    }
+
+    /// The three macOS-style traffic light buttons on the leading edge of the title bar.
+    func paintTrafficLights(in target: any D2DRenderTargetBackend) {
+        let isDark = isDark
+        let y = trafficLightY
+        let stripH = trafficLightStripHeight
+        painter.paint(target, size: NSSize(width: 76, height: stripH)) {
             let isLit = isActive || isTrafficLightHovered, off = WindowsPainter.Color(gray: isDark ? 0.33 : 0.82)
             let buttons: [(x: Double, color: WindowsPainter.Color, isShown: Bool)] = [
                 (12, .init(1, 0.373, 0.341), styleMask.contains(.closable)),
@@ -105,20 +118,16 @@ extension NSWindow {
                 (52, .init(0.157, 0.788, 0.251), styleMask.contains(.resizable)),
             ]
             for button in buttons {
-                painter.fill(x: button.x + 0.5, y: 12.5, width: 13, height: 13, radius: 6.5, isLit && button.isShown ? button.color : off)
+                painter.fill(x: button.x + 0.5, y: y, width: 13, height: 13, radius: 6.5, isLit && button.isShown ? button.color : off)
             }
             if isTrafficLightHovered {
                 let ink = WindowsPainter.Color(gray: 0, 0.55)
-                painter.lines([(16.6, 16.6), (21.4, 21.4)], width: 1.3, ink)
-                painter.lines([(21.4, 16.6), (16.6, 21.4)], width: 1.3, ink)
-                painter.lines([(35.8, 19), (42.2, 19)], width: 1.4, ink)
-                painter.lines([(56.2, 16.2), (60.4, 16.2), (56.2, 20.4)], width: nil, ink)
-                painter.lines([(61.8, 21.8), (57.6, 21.8), (61.8, 17.6)], width: nil, ink)
-            }
-            if !isOver, !title.isEmpty, titleVisibility == .visible, let line = painter.titleLine(title, width: max(0, width - 160)) {
-                let size = line.size
-                painter.draw(line, x: ((width - size.width) / 2).rounded(), y: ((height - size.height) / 2 - 0.5).rounded(),
-                             .init(gray: isDark ? 1 : 0, isActive ? 0.85 : 0.4))
+                let dy = y - 12.5
+                painter.lines([(16.6, 16.6 + dy), (21.4, 21.4 + dy)], width: 1.3, ink)
+                painter.lines([(21.4, 16.6 + dy), (16.6, 21.4 + dy)], width: 1.3, ink)
+                painter.lines([(35.8, 19 + dy), (42.2, 19 + dy)], width: 1.4, ink)
+                painter.lines([(56.2, 16.2 + dy), (60.4, 16.2 + dy), (56.2, 20.4 + dy)], width: nil, ink)
+                painter.lines([(61.8, 21.8 + dy), (57.6, 21.8 + dy), (61.8, 17.6 + dy)], width: nil, ink)
             }
         }
     }

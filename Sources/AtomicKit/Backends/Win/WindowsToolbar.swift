@@ -4,31 +4,42 @@ import AtomicText
 import Foundation
 import WinSDK
 
-/// The toolbar of a window whose title bar is over its content, as the unified toolbar of the Mac: the items of each
-/// column of the split view under it begin over that column, after the divider they follow; in the last column the title
-/// comes after the items that navigate, and the other items go to the end. The items are views that draw themselves; here
-/// they are placed, the title is drawn, and the events over them are handed to them.
+/// The toolbar of a window on Windows, matching macOS toolbar styles (`.unified`, `.unifiedCompact`, `.expanded`,
+/// and `.automatic`): works both over a split view (`isTitlebarOverContent == true`) and on normal windows.
 @MainActor final class WindowsToolbarLayout {
-    /// The height of the bar, that of the unified toolbar of the Mac.
+    /// Standard heights matching macOS AppKit toolbar styles.
     static let height = 52.0
-    /// Where the items of the first column begin, after the buttons of the window.
+    static let compactHeight = 38.0
+    static let expandedTopHeight = 28.0
+    static let expandedBottomHeight = 36.0
+    static let expandedHeight = expandedTopHeight + expandedBottomHeight
+    /// Where the items of the first column begin, after the traffic light buttons (single-row styles).
     static let leading = 78.0
     /// Between two items, after a divider, and before the end of the window.
     static let spacing = 8.0, padding = 12.0
     /// The width of a fixed space.
     static let fixedSpace = 8.0
-    /// The title, as that of the unified toolbar of the Mac.
-    static let titleSize = 15.0, titleWeight = 700.0
+    /// The title sizes for unified, compact, and expanded styles.
+    static let titleSize = 15.0, compactTitleSize = 13.0, expandedTitleSize = 13.0
+    static let subtitleSize = 11.0
+    static let titleWeight = 700.0, expandedTitleWeight = 600.0
 
     struct Placed {
         let view: NSView
         let frame: NSRect
     }
 
+    struct DrawnText {
+        let line: DWTextLayout
+        let x: Double
+        let y: Double
+        let isMuted: Bool
+    }
+
     /// The items with a view, where they go.
     private(set) var placed: [Placed] = []
-    /// Where the title goes, and its line, when it shows.
-    private(set) var title: (line: DWTextLayout, x: Double, y: Double)?
+    /// The title and optional subtitle lines to draw.
+    private(set) var texts: [DrawnText] = []
     /// Where the dividers of the split view under the bar are, from the left of the window.
     var dividers: [Double] = []
     /// Accessory views shown directly underneath the toolbar, spanning the window width.
@@ -44,30 +55,71 @@ import WinSDK
         case view(NSView), space, flexible, title
     }
 
-    /// Places the items and the title for the window as it is now.
+    /// Places the items and the title/subtitle for the window as it is now.
     func layout(_ window: NSWindow) {
         placed = []
-        title = nil
-        guard window.isTitlebarOverContent else { return }
+        texts = []
+        guard window.showsToolbar || window.isTitlebarOverContent else { return }
         let width = window.frame.size.width
-        // The parts of the bar, each one over a column: a separator begins the next one at its divider.
-        var parts: [(start: Double, divider: Double?, items: [NSToolbarItem])] = [(Self.leading, nil, [])]
-        for item in window.toolbar?.items ?? [] {
-            if let separator = item as? NSTrackingSeparatorToolbarItem {
-                let x = dividers.indices.contains(separator.dividerIndex) ? dividers[separator.dividerIndex] : parts[parts.count - 1].start
-                parts.append((max(x + Self.padding, Self.leading), x, []))
-            } else {
-                parts[parts.count - 1].items.append(item)
+        let barH = window.effectiveToolbarHeight
+        let isExpanded = window.toolbarStyle == .expanded
+        let isCompact = window.toolbarStyle == .unifiedCompact
+        let shownTitle = window.titleVisibility == .visible && !window.title.isEmpty ? window.title : nil
+        let shownSubtitle = shownTitle != nil && !window.subtitle.isEmpty ? window.subtitle : nil
+        let centered = window.toolbar?.centeredItemIdentifiers ?? []
+
+        if isExpanded {
+            // Top row (0 .. expandedTopHeight): centered title ("Title" or "Title – Subtitle").
+            if let shownTitle {
+                let combined = shownSubtitle.map { "\(shownTitle) – \($0)" } ?? shownTitle
+                // In a split view with a visible sidebar, center over content+detail; otherwise center over the full bar.
+                let sidebarEdge = dividers.first.flatMap { $0 > 0 ? $0 : nil }
+                let regionStart = sidebarEdge.map { $0 + Self.padding } ?? Self.leading
+                let regionEnd = sidebarEdge != nil ? width - Self.padding : width - Self.leading
+                let maxW = max(0, regionEnd - regionStart)
+                if maxW >= 24, let line = cachedLine(combined, size: Self.expandedTitleSize, weight: Self.expandedTitleWeight, width: maxW) {
+                    let x = (regionStart + (maxW - line.size.width) / 2).rounded()
+                    let y = ((Self.expandedTopHeight - line.size.height) / 2 - 0.5).rounded()
+                    texts.append(DrawnText(line: line, x: x, y: y, isMuted: false))
+                }
+            }
+            // Bottom row (expandedTopHeight .. barH): toolbar items start at padding (12pt), aligned to the left.
+            var parts: [(start: Double, divider: Double?, items: [NSToolbarItem])] = [(Self.padding, nil, [])]
+            for item in window.toolbar?.items ?? [] {
+                if let separator = item as? NSTrackingSeparatorToolbarItem {
+                    let x = dividers.indices.contains(separator.dividerIndex) ? dividers[separator.dividerIndex] : parts[parts.count - 1].start
+                    parts.append((max(x + Self.padding, Self.padding), x, []))
+                } else {
+                    parts[parts.count - 1].items.append(item)
+                }
+            }
+            for (index, part) in parts.enumerated() {
+                let isLast = index == parts.count - 1
+                let end = isLast ? width - Self.padding : (parts[index + 1].divider ?? width) - Self.padding
+                place(part.items, from: part.start, to: end, rowTop: Self.expandedTopHeight, rowHeight: Self.expandedBottomHeight,
+                      title: nil, subtitle: nil, isCompact: false, centered: centered)
+            }
+        } else {
+            // Single-row toolbar (.automatic, .unified, .unifiedCompact).
+            var parts: [(start: Double, divider: Double?, items: [NSToolbarItem])] = [(Self.leading, nil, [])]
+            for item in window.toolbar?.items ?? [] {
+                if let separator = item as? NSTrackingSeparatorToolbarItem {
+                    let x = dividers.indices.contains(separator.dividerIndex) ? dividers[separator.dividerIndex] : parts[parts.count - 1].start
+                    parts.append((max(x + Self.padding, Self.leading), x, []))
+                } else {
+                    parts[parts.count - 1].items.append(item)
+                }
+            }
+            for (index, part) in parts.enumerated() {
+                let isLast = index == parts.count - 1
+                let end = isLast ? width - Self.padding : (parts[index + 1].divider ?? width) - Self.padding
+                place(part.items, from: part.start, to: end, rowTop: 0, rowHeight: barH,
+                      title: isLast ? shownTitle : nil, subtitle: isLast ? shownSubtitle : nil,
+                      isCompact: isCompact, centered: centered)
             }
         }
-        let shownTitle = window.titleVisibility == .visible && !window.title.isEmpty ? window.title : nil
-        let centered = window.toolbar?.centeredItemIdentifiers ?? []
-        for (index, part) in parts.enumerated() {
-            let isLast = index == parts.count - 1
-            let end = isLast ? width - Self.padding : (parts[index + 1].divider ?? width) - Self.padding
-            place(part.items, from: part.start, to: end, title: isLast ? shownTitle : nil, centered: centered)
-        }
-        var accessoryY = Self.height
+
+        var accessoryY = barH
         for view in accessoryViews {
             let h = max(24, view.frame.size.height)
             let frame = NSRect(x: 0, y: accessoryY.rounded(), width: width, height: h.rounded())
@@ -82,36 +134,57 @@ import WinSDK
         }
     }
 
-    private func place(_ items: [NSToolbarItem], from start: Double, to end: Double, title text: String?,
-                       centered: Set<NSToolbarItem.Identifier>) {
+    private func place(_ items: [NSToolbarItem], from start: Double, to end: Double,
+                       rowTop: Double, rowHeight: Double,
+                       title text: String?, subtitle subtext: String?,
+                       isCompact: Bool, centered: Set<NSToolbarItem.Identifier>) {
         func piece(_ item: NSToolbarItem) -> Piece? {
             if item.itemIdentifier == .flexibleSpace { return .flexible }
             if item.itemIdentifier == .space { return .space }
             return (item.view as? NSView).map(Piece.view)
         }
         func isFlexible(_ piece: Piece) -> Bool { if case .flexible = piece { true } else { false } }
-        let line = text.flatMap { titleLine($0, width: nil) }
+        let titleFontSize = (isCompact || subtext != nil) ? Self.compactTitleSize : Self.titleSize
+        let line = text.flatMap { cachedLine($0, size: titleFontSize, weight: Self.titleWeight, width: nil) }
+        let subLine = subtext.flatMap { cachedLine($0, size: Self.subtitleSize, weight: 400, width: nil) }
+        let naturalTitleWidth = max(line?.size.width ?? 0, subLine?.size.width ?? 0)
+
         func length(_ piece: Piece) -> Double {
             switch piece {
             case .view(let view): view.frame.size.width
             case .space: Self.fixedSpace
             case .flexible: 0
-            case .title: line?.size.width ?? 0
+            case .title: naturalTitleWidth
             }
         }
         func emit(_ piece: Piece, at x: Double, titleWidth: Double) -> Double {
             switch piece {
             case .view(let view):
                 let size = view.frame.size
-                let frame = NSRect(x: x.rounded(), y: ((Self.height - size.height) / 2).rounded(), width: size.width, height: size.height)
+                let frame = NSRect(x: x.rounded(), y: (rowTop + (rowHeight - size.height) / 2).rounded(), width: size.width, height: size.height)
                 view.frame = frame
                 placed.append(Placed(view: view, frame: frame))
                 return x + size.width
             case .space:
                 return x + Self.fixedSpace
             case .title:
-                if let text, titleWidth >= 24, let shown = titleWidth < (line?.size.width ?? 0) ? titleLine(text, width: titleWidth) : line {
-                    title = (shown, x.rounded(), ((Self.height - shown.size.height) / 2 - 0.5).rounded())
+                guard let text, titleWidth >= 24 else { return x + titleWidth }
+                let shownMain = titleWidth < (line?.size.width ?? 0)
+                    ? cachedLine(text, size: titleFontSize, weight: Self.titleWeight, width: titleWidth)
+                    : line
+                if let subtext, let shownMain {
+                    let shownSub = titleWidth < (subLine?.size.width ?? 0)
+                        ? cachedLine(subtext, size: Self.subtitleSize, weight: 400, width: titleWidth)
+                        : subLine
+                    let gap = 1.0
+                    let totalH = shownMain.size.height + (shownSub.map { gap + $0.size.height } ?? 0)
+                    let topY = (rowTop + (rowHeight - totalH) / 2 - 0.5).rounded()
+                    texts.append(DrawnText(line: shownMain, x: x.rounded(), y: topY, isMuted: false))
+                    if let shownSub {
+                        texts.append(DrawnText(line: shownSub, x: x.rounded(), y: (topY + shownMain.size.height + gap).rounded(), isMuted: true))
+                    }
+                } else if let shownMain {
+                    texts.append(DrawnText(line: shownMain, x: x.rounded(), y: (rowTop + (rowHeight - shownMain.size.height) / 2 - 0.5).rounded(), isMuted: false))
                 }
                 return x + titleWidth
             case .flexible:
@@ -133,7 +206,7 @@ import WinSDK
 
             var leftSolid = left.reduce(0) { $0 + length($1) } + Double(max(0, left.count - 1)) * Self.spacing
             let maxLeft = max(0, rightStart - start - middleWidth - (middle.isEmpty ? 0 : Self.spacing) - (right.isEmpty ? 0 : Self.spacing))
-            var titleWidth = line?.size.width ?? 0
+            var titleWidth = naturalTitleWidth
             if leftSolid > maxLeft, line != nil {
                 titleWidth = max(0, titleWidth - (leftSolid - maxLeft))
                 leftSolid = maxLeft
@@ -172,7 +245,7 @@ import WinSDK
         let used = solid.reduce(0) { $0 + length($1) } + Double(max(0, solid.count - 1)) * Self.spacing
         var room = end - start - used
         // Without room the title gives up what is missing, and goes away when little of it would show.
-        var titleWidth = line?.size.width ?? 0
+        var titleWidth = naturalTitleWidth
         if room < 0, line != nil {
             titleWidth = max(0, titleWidth + room)
             room = 0
@@ -191,12 +264,12 @@ import WinSDK
         }
     }
 
-    /// The line of the title, ending in an ellipsis when it is wider than `width`. Kept while the title stays the same.
-    private func titleLine(_ text: String, width: Double?) -> DWTextLayout? {
-        let key = width.map { "\(Int($0))|\(text)" } ?? text
+    /// Cached text layout ending in an ellipsis when wider than `width`.
+    private func cachedLine(_ text: String, size: Double, weight: Double, width: Double?) -> DWTextLayout? {
+        let key = "\(Int(size))|\(Int(weight))|\(width.map { String(Int($0)) } ?? "u")|\(text)"
         if let line = titleLines[key] { return line }
-        if titleLines.count > 16 { titleLines = [:] }
-        let line = WindowsPainter.line(text, size: Self.titleSize, weight: Self.titleWeight, width: width)
+        if titleLines.count > 32 { titleLines = [:] }
+        let line = WindowsPainter.line(text, size: size, weight: weight, width: width)
         titleLines[key] = line
         return line
     }
@@ -232,24 +305,66 @@ extension NSWindow {
         get { toolbarLayout.accessoryViews }
         set {
             toolbarLayout.accessoryViews = newValue
+            placeContent()
             toolbarItemsDidChange()
         }
     }
 
-    /// Whether the toolbar is drawn: only over the content, where the unified toolbar of the Mac would be.
-    var showsToolbar: Bool { isTitlebarOverContent && (toolbar != nil || !toolbarLayout.accessoryViews.isEmpty) }
+    /// Whether the window currently displays a toolbar (in either over-content or normal mode).
+    var showsToolbar: Bool { hasOwnTitlebar && (toolbar != nil || !toolbarLayout.accessoryViews.isEmpty) }
 
-    /// Draws the items of the toolbar and the title, over the content.
+    /// The height of the titlebar / toolbar strip for the current `toolbarStyle`.
+    public var effectiveToolbarHeight: Double {
+        guard hasOwnTitlebar else { return 0 }
+        guard showsToolbar || isTitlebarOverContent else { return Self.titlebarHeight }
+        switch toolbarStyle {
+        case .unifiedCompact: return WindowsToolbarLayout.compactHeight
+        case .expanded: return WindowsToolbarLayout.expandedHeight
+        case .automatic, .unified, .preference: return WindowsToolbarLayout.height
+        }
+    }
+
+    /// Total top chrome height reserved above `contentView` when `!isTitlebarOverContent`.
+    var reservedTopHeight: Double {
+        guard reservesTitlebar else { return 0 }
+        let accessories = toolbarLayout.accessoryViews.reduce(0.0) { $0 + max(24.0, $1.frame.size.height) }
+        return effectiveToolbarHeight + accessories
+    }
+
+    /// Top Y coordinate of the 13pt traffic light circles.
+    var trafficLightY: Double {
+        guard showsToolbar || isTitlebarOverContent else { return 12.5 }
+        switch toolbarStyle {
+        case .expanded: return 7.5
+        case .unifiedCompact: return 12.5
+        case .automatic, .unified, .preference: return 19.5
+        }
+    }
+
+    /// Vertical strip height that belongs to the traffic light buttons.
+    var trafficLightStripHeight: Double {
+        if (showsToolbar || isTitlebarOverContent), toolbarStyle == .expanded {
+            return WindowsToolbarLayout.expandedTopHeight
+        }
+        return effectiveToolbarHeight
+    }
+
+    /// Draws the items of the toolbar and its title/subtitle.
     func paintToolbar(in target: any D2DRenderTargetBackend, dirtyRect: NSRect) {
         toolbarLayout.layout(self)
-        guard isTitlebarOverContent else { return }
+        guard showsToolbar || isTitlebarOverContent else { return }
         if showsToolbar {
             for item in toolbarLayout.placed { item.view.draw(dirtyRect) }
         }
-        guard let title = toolbarLayout.title else { return }
+        guard !toolbarLayout.texts.isEmpty else { return }
         let isDark = isDark, isActive = isActive
-        toolbarLayout.painter.paint(target, size: NSSize(width: (title.x + title.line.size.width).rounded(.up) + 2, height: WindowsToolbarLayout.height)) {
-            toolbarLayout.painter.draw(title.line, x: title.x, y: title.y, .init(gray: isDark ? 1 : 0, isActive ? 0.85 : 0.4))
+        let paintW = frame.size.width.rounded(.down)
+        let paintH = effectiveToolbarHeight
+        toolbarLayout.painter.paint(target, size: NSSize(width: paintW, height: paintH)) {
+            for entry in toolbarLayout.texts {
+                let alpha = entry.isMuted ? (isActive ? 0.55 : 0.3) : (isActive ? 0.85 : 0.4)
+                toolbarLayout.painter.draw(entry.line, x: entry.x, y: entry.y, .init(gray: isDark ? 1 : 0, alpha))
+            }
         }
     }
 
@@ -260,7 +375,7 @@ extension NSWindow {
 
     /// Whether `point` is on the toolbar but on none of its items: there it moves the window, as the title bar does.
     func isToolbarBackground(_ point: NSPoint) -> Bool {
-        showsToolbar && point.y < WindowsToolbarLayout.height && toolbarView(at: point) == nil
+        showsToolbar && point.y < effectiveToolbarHeight && toolbarView(at: point) == nil
     }
 
     /// The item of the toolbar that takes `event`, or `nil` when the content takes it. A press keeps going to the item it
@@ -298,9 +413,11 @@ extension NSWindow {
         }
     }
 
-    /// The look of the window changed: the items of the toolbar take it too.
+    /// Tells the views of the toolbar that the window changed between light and dark, or active and inactive.
     func toolbarAppearanceDidChange() {
-        for item in toolbarLayout.placed { item.view.viewDidChangeEffectiveAppearance() }
+        for item in toolbarLayout.placed {
+            item.view.needsDisplay = true
+        }
     }
 }
 #endif
