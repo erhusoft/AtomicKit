@@ -220,6 +220,9 @@ public final class NSMenuItem: @unchecked Sendable {
     public var isEnabled: Bool
     public var tag: Int
     public var submenu: NSMenu?
+    #if !canImport(AppKit)
+    var pendingRepresentedObject: Any?
+    #endif
 
     public init(
         title: String,

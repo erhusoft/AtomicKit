@@ -117,6 +117,30 @@ open class NSView: NSResponder {
         }
     }
 
+    /// The part of the view exposed in its containing window.
+    ///
+    /// - Note: Pending in AtomicKit: Returns the full view bounds.
+    open var visibleRect: NSRect {
+        AtomicKitPending.note("NSView.visibleRect")
+        return bounds
+    }
+
+    private var pendingAlphaValue: AtomicGraphics.CGFloat = 1
+
+    /// The transparency applied to the view.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var alphaValue: AtomicGraphics.CGFloat {
+        get {
+            AtomicKitPending.note("NSView.alphaValue")
+            return pendingAlphaValue
+        }
+        set {
+            AtomicKitPending.note("NSView.alphaValue")
+            pendingAlphaValue = newValue
+        }
+    }
+
     /// The part of the view free from overlapping interface elements.
     ///
     /// - Note: Pending in AtomicKit: Returns the full view bounds.

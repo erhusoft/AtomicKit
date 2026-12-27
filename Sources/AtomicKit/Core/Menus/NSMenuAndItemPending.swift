@@ -30,3 +30,21 @@ extension NSMenuItem {
         }
     }
 }
+
+#if !canImport(AppKit)
+extension NSMenuItem {
+    /// The application object represented by the item.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    public var representedObject: Any? {
+        get {
+            AtomicKitPending.note("NSMenuItem.representedObject")
+            return pendingRepresentedObject
+        }
+        set {
+            AtomicKitPending.note("NSMenuItem.representedObject")
+            pendingRepresentedObject = newValue
+        }
+    }
+}
+#endif

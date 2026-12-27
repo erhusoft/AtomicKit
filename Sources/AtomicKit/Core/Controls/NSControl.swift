@@ -67,6 +67,91 @@ open class NSControl: NSView {
         }
     }
 
+    /// The size category of a control.
+    public enum ControlSize: UInt, Sendable {
+        /// The standard control size.
+        case regular = 0
+        /// A compact control size.
+        case small = 1
+        /// The smallest control size.
+        case mini = 2
+        /// A large control size.
+        case large = 3
+        /// The largest control size.
+        case extraLarge = 4
+    }
+
+    private var pendingCell: NSCell?
+
+    /// The cell associated with the control.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var cell: NSCell? {
+        get {
+            AtomicKitPending.note("NSControl.cell")
+            return pendingCell
+        }
+        set {
+            AtomicKitPending.note("NSControl.cell")
+            pendingCell = newValue
+        }
+    }
+
+    private var pendingFont: NSFont?
+
+    /// The font associated with the control text.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var font: NSFont? {
+        get {
+            AtomicKitPending.note("NSControl.font")
+            return pendingFont
+        }
+        set {
+            AtomicKitPending.note("NSControl.font")
+            pendingFont = newValue
+        }
+    }
+
+    private var pendingControlSize: NSControl.ControlSize = .regular
+
+    /// The size category requested for the control.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var controlSize: NSControl.ControlSize {
+        get {
+            AtomicKitPending.note("NSControl.controlSize")
+            return pendingControlSize
+        }
+        set {
+            AtomicKitPending.note("NSControl.controlSize")
+            pendingControlSize = newValue
+        }
+    }
+
+    private var pendingAttributedStringValue: NSAttributedString = NSAttributedString(string: "")
+
+    /// The attributed text displayed by the control.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var attributedStringValue: NSAttributedString {
+        get {
+            AtomicKitPending.note("NSControl.attributedStringValue")
+            return pendingAttributedStringValue
+        }
+        set {
+            AtomicKitPending.note("NSControl.attributedStringValue")
+            pendingAttributedStringValue = newValue
+        }
+    }
+
+    /// Simulates activation of the control.
+    ///
+    /// - Note: Pending in AtomicKit: Invoking an action requires a Swift action dispatch mechanism.
+    open func performClick(_ sender: Any?) {
+        AtomicKitPending.note("NSControl.performClick(_:)")
+    }
+
     private var pendingStringValue = ""
 
     /// Crea el control en el rectángulo dado (`AppKit.NSControl.init(frame:)`).
