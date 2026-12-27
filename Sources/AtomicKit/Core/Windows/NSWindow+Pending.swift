@@ -58,15 +58,6 @@ extension NSWindow {
         }
     }
 
-    /// El botón de la barra de título del tipo dado (`AppKit.NSWindow.standardWindowButton(_:)`).
-    ///
-    /// - Note: Pending in AtomicKit: devuelve `nil` siempre; las ventanas pintan los
-    ///   semáforos por su cuenta y no exponen botones de sistema todavía.
-    public func standardWindowButton(_ buttonType: ButtonType) -> NSButton? {
-        AtomicKitPending.note("NSWindow.standardWindowButton(_:)")
-        return nil
-    }
-
     /// El nombre que distingue esta ventana como pieza de la interfaz
     /// (`AppKit.NSWindow.identifier`).
     ///

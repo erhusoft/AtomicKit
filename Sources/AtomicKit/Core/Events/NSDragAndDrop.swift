@@ -55,4 +55,19 @@ public protocol NSDraggingInfo: AnyObject {
     var draggingSequenceNumber: Int { get }
     var draggingLocation: NSPoint { get }
     var draggingPasteboard: NSPasteboard { get }
+
+    /// The drag operations offered by the source of the current drag.
+    ///
+    /// - Note: Pending in AtomicKit: The default advertises an empty mask.
+    var draggingSourceOperationMask: NSDragOperation { get }
+}
+
+extension NSDraggingInfo {
+    /// The default mask for sessions without source operation information.
+    ///
+    /// - Note: Pending in AtomicKit: Returns an empty mask.
+    public var draggingSourceOperationMask: NSDragOperation {
+        AtomicKitPending.note("NSDraggingInfo.draggingSourceOperationMask")
+        return []
+    }
 }

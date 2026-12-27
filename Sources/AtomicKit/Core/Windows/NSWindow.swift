@@ -59,6 +59,16 @@ open class NSWindow: NSResponder {
     var pendingLevel: Level = .normal
     var pendingHidesOnDeactivate = true
     #if !canImport(AppKit)
+    /// Finds a standard title bar button.
+    ///
+    /// - Note: Pending in AtomicKit: Returns nil. Subclasses can provide their own button.
+    open func standardWindowButton(_ b: NSWindow.ButtonType) -> NSButton? {
+        AtomicKitPending.note("NSWindow.standardWindowButton(_:)")
+        return nil
+    }
+    #endif
+
+    #if !canImport(AppKit)
     var pendingAlphaValue: AtomicGraphics.CGFloat = 1
     #endif
     var pendingIdentifier: (any NSUserInterfaceItemIdentification)?

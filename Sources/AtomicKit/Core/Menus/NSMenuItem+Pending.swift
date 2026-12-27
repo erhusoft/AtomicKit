@@ -16,26 +16,36 @@ extension NSMenuItem {
         }
     }
 
-    /// The named action associated with the item.
-    ///
-    /// - Note: Pending in AtomicKit: Stores a selector alongside the closure-based action. Invoking it requires a Swift action dispatch mechanism.
-    public var selectorAction: Selector? {
-        get {
-            AtomicKitPending.note("NSMenuItem.selectorAction")
-            return pendingSelectorAction
-        }
-        set {
-            AtomicKitPending.note("NSMenuItem.selectorAction")
-            pendingSelectorAction = newValue
-        }
-    }
-
     /// Creates an empty menu item.
     ///
     /// - Note: Pending in AtomicKit: Initializes an item configuration.
     public convenience init() {
         AtomicKitPending.note("NSMenuItem.init()")
         self.init(title: "")
+    }
+}
+
+/// Provides an AppKit selector action without replacing the existing closure action.
+///
+/// - Note: Pending in AtomicKit: Invoking selectors requires a Swift action dispatch mechanism.
+public protocol NSMenuItemSelectorAction: AnyObject {}
+
+extension NSMenuItem: NSMenuItemSelectorAction {}
+
+extension NSMenuItemSelectorAction where Self: NSMenuItem {
+    /// The selector associated with the menu item.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the selector. Invoking it requires
+    ///   a Swift action dispatch mechanism.
+    public var action: Selector? {
+        get {
+            AtomicKitPending.note("NSMenuItem.action")
+            return pendingSelectorAction
+        }
+        set {
+            AtomicKitPending.note("NSMenuItem.action")
+            pendingSelectorAction = newValue
+        }
     }
 }
 #endif

@@ -212,7 +212,13 @@ public final class NSPasteboard: @unchecked Sendable {
 /// An item in a menu (`AppKit.NSMenuItem`).
 open class NSMenuItem: @unchecked Sendable {
     public var title: String
-    public var action: (() -> Void)?
+    public var action: (() -> Void)? {
+        didSet {
+            #if !canImport(AppKit)
+            pendingSelectorAction = nil
+            #endif
+        }
+    }
     public var keyEquivalent: String
     // Pending AppKit members: storage so that what an app writes can be read back.
     var keyEquivalentModifierMaskStorage: NSEventModifierFlags = .command
