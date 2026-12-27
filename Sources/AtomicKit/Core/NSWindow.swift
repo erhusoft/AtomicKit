@@ -393,13 +393,16 @@ open class NSWindow: NSResponder {
 
     /// Width of the leading translucent sidebar backdrop strip on Windows 11 (0 = disabled).
     public private(set) var sidebarBackdropWidth: Double = 0
+    /// Last width requested by the hosted split view, preserved across `WM_SETTINGCHANGE` transparency toggles.
+    private var requestedSidebarBackdropWidth: Double = 0
     /// Whether Windows 11 DWM Acrylic backdrop is currently active for the sidebar.
     public private(set) var isSidebarBackdropActive: Bool = false
     private var dwmBackdropApplied: Bool = false
 
     /// Enables or updates the translucent Windows 11 DWM Acrylic backdrop behind the sidebar strip.
     public func setSidebarBackdropWidth(_ width: Double) {
-        let clamped = max(0, width)
+        requestedSidebarBackdropWidth = max(0, width)
+        let clamped = WindowsKeyboard.reduceTransparency ? 0 : requestedSidebarBackdropWidth
         let wantsBackdrop = clamped > 0
         guard abs(clamped - sidebarBackdropWidth) > 0.5 || wantsBackdrop != dwmBackdropApplied else { return }
         sidebarBackdropWidth = clamped
@@ -1227,7 +1230,12 @@ open class NSWindow: NSResponder {
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
 
         case UINT(WM_SETTINGCHANGE):
-            if WindowsAppearance.update() {
+            let appearanceChanged = WindowsAppearance.update()
+            let hadBackdrop = window.isSidebarBackdropActive
+            window.setSidebarBackdropWidth(window.requestedSidebarBackdropWidth)
+            let backdropChanged = window.isSidebarBackdropActive != hadBackdrop
+            if appearanceChanged || backdropChanged {
+                window.updateDwmDarkMode(hwnd)
                 window.contentView?.viewDidChangeEffectiveAppearance()
                 window.toolbarAppearanceDidChange()
                 InvalidateRect(hwnd, nil, false)
