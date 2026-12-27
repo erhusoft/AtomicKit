@@ -210,7 +210,7 @@ public final class NSPasteboard: @unchecked Sendable {
 // MARK: - Menus & Context Menu (NSMenu & NSMenuItem)
 
 /// An item in a menu (`AppKit.NSMenuItem`).
-public final class NSMenuItem: @unchecked Sendable {
+open class NSMenuItem: @unchecked Sendable {
     public var title: String
     public var action: (() -> Void)?
     public var keyEquivalent: String
@@ -222,6 +222,8 @@ public final class NSMenuItem: @unchecked Sendable {
     public var submenu: NSMenu?
     #if !canImport(AppKit)
     var pendingRepresentedObject: Any?
+    weak var pendingTarget: AnyObject?
+    var pendingSelectorAction: Selector?
     #endif
 
     public init(
@@ -236,12 +238,32 @@ public final class NSMenuItem: @unchecked Sendable {
         self.tag = 0
         self.submenu = nil
     }
+
+    #if !canImport(AppKit)
+    /// Creates a menu item associated with a named action.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the selector. Invoking it requires a Swift action dispatch mechanism.
+    @_disfavoredOverload
+    public init(title string: String, action selector: Selector?, keyEquivalent charCode: String) {
+        AtomicKitPending.note("NSMenuItem.init(title:action:keyEquivalent:)")
+        title = string
+        action = nil
+        keyEquivalent = charCode
+        isEnabled = true
+        tag = 0
+        submenu = nil
+        pendingSelectorAction = selector
+    }
+    #endif
 }
 
 /// An application or context menu (`AppKit.NSMenu`).
-public final class NSMenu: @unchecked Sendable {
+open class NSMenu: @unchecked Sendable {
     public var title: String
     public private(set) var items: [NSMenuItem] = []
+    #if !canImport(AppKit)
+    weak var pendingDelegate: (any NSMenuDelegate)?
+    #endif
 
     public init(title: String = "") {
         self.title = title

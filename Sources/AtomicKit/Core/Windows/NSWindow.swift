@@ -58,6 +58,9 @@ open class NSWindow: NSResponder {
     weak var pendingDelegate: (any NSWindowDelegate)?
     var pendingLevel: Level = .normal
     var pendingHidesOnDeactivate = true
+    #if !canImport(AppKit)
+    var pendingAlphaValue: AtomicGraphics.CGFloat = 1
+    #endif
     var pendingIdentifier: (any NSUserInterfaceItemIdentification)?
 
     /// Si la ventana se esconde cuando la app deja de estar activa

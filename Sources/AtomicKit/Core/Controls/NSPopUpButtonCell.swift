@@ -4,7 +4,7 @@ import Foundation
 /// The legacy cell that configures a pop-up button.
 ///
 /// - Note: Pending in AtomicKit: Stores arrow placement.
-open class NSPopUpButtonCell: NSMenuItemCell {
+open class NSPopUpButtonCell: NSMenuItemCell, NSMenuItemValidation {
     private var pendingArrowPosition: NSPopUpButton.ArrowPosition = .arrowAtCenter
 
     /// The placement of the arrow indicator.
@@ -27,6 +27,14 @@ open class NSPopUpButtonCell: NSMenuItemCell {
     public init(textCell stringValue: String, pullsDown pullDown: Bool) {
         AtomicKitPending.note("NSPopUpButtonCell.init(textCell:pullsDown:)")
         super.init()
+    }
+
+    /// Checks whether a pop-up menu item can be selected.
+    ///
+    /// - Note: Pending in AtomicKit: Returns false. Validating named actions requires Swift action dispatch.
+    open func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        AtomicKitPending.note("NSPopUpButtonCell.validateMenuItem(_:)")
+        return false
     }
 }
 #endif

@@ -36,6 +36,12 @@ public final class NSPasteboardItem: @unchecked Sendable {
         storage[type]
     }
 
+    /// Decodes the stored bytes for the specified type as UTF-8 text.
+    public func string(forType type: NSPasteboard.PasteboardType) -> String? {
+        guard let data = data(forType: type) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
     @discardableResult
     public func setData(_ data: Data, forType type: NSPasteboard.PasteboardType) -> Bool {
         storage[type] = data

@@ -269,6 +269,19 @@ struct AtomicKitTests {
     }
 
     @Test
+    func testPasteboardItemDecodesStoredStrings() {
+        let text = "Texto con acentos: edición"
+        let item = AtomicKit.NSPasteboardItem(dataByType: [
+            .string: Data(text.utf8),
+            .html: Data([0xff]),
+        ])
+
+        #expect(item.string(forType: .string) == text)
+        #expect(item.string(forType: .html) == nil)
+        #expect(item.string(forType: .fileURL) == nil)
+    }
+
+    @Test
     func testNSMenuAndMenuItems() {
         #if !canImport(Darwin) || STANDALONE
         let menu = AtomicKit.NSMenu(title: "Contextual")

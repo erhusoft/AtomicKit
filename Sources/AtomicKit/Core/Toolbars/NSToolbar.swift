@@ -23,6 +23,56 @@ open class NSToolbarItem {
         public static let space = Identifier("NSToolbarSpaceItem")
     }
 
+    #if !canImport(AppKit)
+    private var pendingIsBordered: Bool = false
+
+    /// Whether the item should be shown with a border.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var isBordered: Bool {
+        get {
+            AtomicKitPending.note("NSToolbarItem.isBordered")
+            return pendingIsBordered
+        }
+        set {
+            AtomicKitPending.note("NSToolbarItem.isBordered")
+            pendingIsBordered = newValue
+        }
+    }
+
+    private weak var pendingTarget: AnyObject?
+
+    /// The recipient of the toolbar action.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value. Invoking the action requires a Swift action dispatch mechanism.
+    open var target: AnyObject? {
+        get {
+            AtomicKitPending.note("NSToolbarItem.target")
+            return pendingTarget
+        }
+        set {
+            AtomicKitPending.note("NSToolbarItem.target")
+            pendingTarget = newValue
+        }
+    }
+
+    private var pendingAction: Selector?
+
+    /// The selector sent by the toolbar item.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value. Invoking the action requires a Swift action dispatch mechanism.
+    open var action: Selector? {
+        get {
+            AtomicKitPending.note("NSToolbarItem.action")
+            return pendingAction
+        }
+        set {
+            AtomicKitPending.note("NSToolbarItem.action")
+            pendingAction = newValue
+        }
+    }
+    #endif
+
     public let itemIdentifier: Identifier
     public var label: String = ""
     /// The name in the panel where the toolbar is customized; that of the item when it has none.
