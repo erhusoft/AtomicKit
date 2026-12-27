@@ -214,6 +214,9 @@ public final class NSMenuItem: @unchecked Sendable {
     public var title: String
     public var action: (() -> Void)?
     public var keyEquivalent: String
+    // Pending AppKit members: storage so that what an app writes can be read back.
+    var keyEquivalentModifierMaskStorage: NSEventModifierFlags = .command
+    var pendingIdentifier: (any NSUserInterfaceItemIdentification)?
     public var isEnabled: Bool
     public var tag: Int
     public var submenu: NSMenu?
@@ -243,6 +246,13 @@ public final class NSMenu: @unchecked Sendable {
 
     public func addItem(_ item: NSMenuItem) {
         items.append(item)
+    }
+
+    /// Quita el elemento dado del menú (`AppKit.NSMenu.removeItem(_:)`).
+    ///
+    /// Implementado de verdad: lo saca de la lista de elementos del menú.
+    public func removeItem(_ item: NSMenuItem) {
+        items.removeAll { $0 === item }
     }
 
     public func addItem(withTitle title: String, action: (() -> Void)? = nil, keyEquivalent: String = "") -> NSMenuItem {

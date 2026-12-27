@@ -16,6 +16,9 @@ import WinSDK
 open class NSSavePanel: NSPanel {
     public var nameFieldStringValue: String = ""
     public var directoryURL: URL?
+    // Pending AppKit members: storage so that what an app writes can be read back.
+    var pendingPrompt: String?
+    var pendingCanCreateDirectories = true
     public var allowedContentTypeIdentifiers: [String] = []
     #if canImport(UniformTypeIdentifiers)
     public var allowedContentTypes: [UTType] = [] {
