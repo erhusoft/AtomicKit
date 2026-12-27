@@ -1,0 +1,20 @@
+#if !canImport(AppKit)
+/// The name of an action or callback on platforms without Objective-C selectors.
+///
+/// - Note: Pending in AtomicKit: Stores the name for API compatibility. Invoking
+///   the selector requires a Swift action dispatch mechanism.
+public struct Selector: RawRepresentable, Hashable, Sendable {
+    /// The selector name, including any argument separators.
+    public let rawValue: String
+
+    /// Creates a selector from its name.
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    /// Creates a selector from its name.
+    public init(_ name: String) {
+        self.init(rawValue: name)
+    }
+}
+#endif

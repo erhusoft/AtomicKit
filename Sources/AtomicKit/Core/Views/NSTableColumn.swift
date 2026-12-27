@@ -1,5 +1,6 @@
 #if !canImport(AppKit)
 import Foundation
+import AtomicGraphics
 
 /// Describes a column displayed by a table.
 ///
@@ -38,12 +39,12 @@ open class NSTableColumn: NSObject {
         }
     }
 
-    private var pendingWidth: CGFloat = 0
+    private var pendingWidth: AtomicGraphics.CGFloat = 0
 
     /// The width of the column.
     ///
     /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var width: CGFloat {
+    open var width: AtomicGraphics.CGFloat {
         get {
             AtomicKitPending.note("NSTableColumn.width")
             return pendingWidth

@@ -1,5 +1,6 @@
 #if !canImport(AppKit)
 import Foundation
+import AtomicGraphics
 
 /// Supplies outline presentation and selection callbacks.
 ///
@@ -24,7 +25,7 @@ public protocol NSOutlineViewDelegate: AnyObject {
     /// Asks for the row height of an item.
     ///
     /// - Note: Pending in AtomicKit: The control does not invoke this callback yet.
-    func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat
+    func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> AtomicGraphics.CGFloat
 
     /// Receives a notification when outline selection changes.
     ///
@@ -75,7 +76,7 @@ extension NSOutlineViewDelegate {
     /// Asks for the row height of an item.
     ///
     /// - Note: Pending in AtomicKit: Supplies the default for an optional callback.
-    public func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+    public func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> AtomicGraphics.CGFloat {
         AtomicKitPending.note("NSOutlineViewDelegate.outlineView(_:heightOfRowByItem:)")
         return 0
     }

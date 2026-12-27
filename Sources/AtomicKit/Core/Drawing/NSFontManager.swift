@@ -22,7 +22,7 @@ public struct NSFontTraitMask: OptionSet, Sendable {
 ///
 /// - Note: Pending in AtomicKit: el tipo existe; no enum ni crea fuentes de verdad
 ///   todavía.
-public final class NSFontManager {
+public final class NSFontManager: Sendable {
     /// El gestor de fuentes compartido (`AppKit.NSFontManager.shared`).
     public static let shared = NSFontManager()
 

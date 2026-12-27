@@ -1,5 +1,6 @@
 #if !canImport(AppKit)
 import Foundation
+import AtomicGraphics
 
 /// A table that groups rows into expandable branches.
 ///
@@ -51,12 +52,12 @@ open class NSOutlineView: NSTableView {
         }
     }
 
-    private var pendingIndentationPerLevel: CGFloat = 0
+    private var pendingIndentationPerLevel: AtomicGraphics.CGFloat = 0
 
     /// The horizontal indent added for each level.
     ///
     /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var indentationPerLevel: CGFloat {
+    open var indentationPerLevel: AtomicGraphics.CGFloat {
         get {
             AtomicKitPending.note("NSOutlineView.indentationPerLevel")
             return pendingIndentationPerLevel

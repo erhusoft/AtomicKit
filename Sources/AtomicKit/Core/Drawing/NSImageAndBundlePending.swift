@@ -44,7 +44,7 @@ extension NSImage {
     /// Añade otra representación a la imagen (`AppKit.NSImage.addRepresentation(_:)`).
     ///
     /// - Note: Pending in AtomicKit: no guarda la representación todavía.
-    open func addRepresentation(_ imageRep: NSImageRep) {
+    public func addRepresentation(_ imageRep: NSImageRep) {
         AtomicKitPending.note("NSImage.addRepresentation(_:)")
     }
 }

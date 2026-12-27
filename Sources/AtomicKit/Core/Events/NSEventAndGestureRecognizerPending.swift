@@ -2,6 +2,9 @@ import Foundation
 #if canImport(AppKit)
 import AppKit
 #endif
+#if canImport(WinSDK)
+import WinSDK
+#endif
 
 // MARK: - Members of NSEvent
 

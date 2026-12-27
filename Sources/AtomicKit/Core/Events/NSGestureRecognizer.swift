@@ -42,6 +42,9 @@ open class NSGestureRecognizer {
 
     /// Crea el reconocedor que llama a `action` del `target` al reconocer el gesto
     /// (`AppKit.NSGestureRecognizer.init(target:action:)`).
+    ///
+    /// - Note: Pending in AtomicKit: Stores the target and selector. Invoking
+    ///   the action requires a Swift action dispatch mechanism.
     public init(target: Any?, action: Selector?) {
         self.pendingTarget = target as? AnyObject
         self.pendingAction = action

@@ -1,5 +1,6 @@
 #if !canImport(AppKit)
 import Foundation
+import AtomicGraphics
 
 /// A view that arranges data in rows and columns.
 ///
@@ -145,12 +146,12 @@ open class NSTableView: NSControl {
         }
     }
 
-    private var pendingRowHeight: CGFloat = 0
+    private var pendingRowHeight: AtomicGraphics.CGFloat = 0
 
     /// The default height of a row.
     ///
     /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var rowHeight: CGFloat {
+    open var rowHeight: AtomicGraphics.CGFloat {
         get {
             AtomicKitPending.note("NSTableView.rowHeight")
             return pendingRowHeight

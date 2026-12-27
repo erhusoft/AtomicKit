@@ -1,5 +1,6 @@
 #if !canImport(AppKit)
 import Foundation
+import AtomicGraphics
 
 /// Supplies row presentation and selection callbacks.
 ///
@@ -14,7 +15,7 @@ public protocol NSTableViewDelegate: AnyObject {
     /// Asks for the height of a row.
     ///
     /// - Note: Pending in AtomicKit: The control does not invoke this callback yet.
-    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> AtomicGraphics.CGFloat
 
     /// Asks for the view at a row and column.
     ///
@@ -39,7 +40,7 @@ extension NSTableViewDelegate {
     /// Asks for the height of a row.
     ///
     /// - Note: Pending in AtomicKit: Supplies the default for an optional callback.
-    public func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+    public func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> AtomicGraphics.CGFloat {
         AtomicKitPending.note("NSTableViewDelegate.tableView(_:heightOfRow:)")
         return 0
     }
