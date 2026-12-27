@@ -9,7 +9,7 @@ open class NSTextStorage: NSMutableAttributedString {
     /// Creates an empty text storage.
     ///
     /// - Note: Pending in AtomicKit: Initializes empty attributed storage.
-    public override convenience init() {
+    public convenience init() {
         AtomicKitPending.note("NSTextStorage.init()")
         self.init(string: "")
     }
