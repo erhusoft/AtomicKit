@@ -1,18 +1,14 @@
 #if !canImport(AppKit)
 import Foundation
 
-/// Un documento que la app abre, guarda y muestra (`AppKit.NSDocument`).
-///
-/// - Note: Pending in AtomicKit: el tipo existe para completar las firmas que lo
-///   piden; no lee ni guarda contenidos todavía.
-open class NSDocument {}
-
 /// La puerta de la app a sus documentos: abrir, guardar y gestionarlos
 /// (`AppKit.NSDocumentController`).
 ///
 /// - Note: Pending in AtomicKit: el tipo existe con su instancias compartida; abrir
 ///   documentos no lee contenidos todavía.
+@MainActor
 open class NSDocumentController {
+    private var pendingDocuments: [NSDocument] = []
     /// El controlador de documentos compartido de la app
     /// (`AppKit.NSDocumentController.shared`).
     ///
@@ -24,7 +20,7 @@ open class NSDocumentController {
     }
 
     /// Abre el archivo dado como documento y avisa en `completionHandler` con el
-    /// documento, la dirección definitiva y un error si hubo
+    /// documento, si ya estaba abierto y un error si hubo
     /// (`AppKit.NSDocumentController.openDocument(withContentsOf:display:completionHandler:)`).
     ///
     /// - Note: Pending in AtomicKit: avisa con `nil` como documento y un error; no lee
@@ -35,7 +31,40 @@ open class NSDocumentController {
         completionHandler: @escaping (NSDocument?, Bool, (any Error)?) -> Void
     ) {
         AtomicKitPending.note("NSDocumentController.openDocument(withContentsOf:display:completionHandler:)")
-        completionHandler(nil, url, NSError(domain: NSCocoaErrorDomain, code: 256))
+        completionHandler(nil, false, CocoaError(.featureUnsupported))
+    }
+
+    /// The documents registered with the controller.
+    ///
+    /// - Note: Pending in AtomicKit: Returns the stored documents.
+    open var documents: [NSDocument] {
+        AtomicKitPending.note("NSDocumentController.documents")
+        return pendingDocuments
+    }
+
+    /// Registers a document with the controller.
+    ///
+    /// - Note: Pending in AtomicKit: Stores a reference to the document.
+    open func addDocument(_ document: NSDocument) {
+        AtomicKitPending.note("NSDocumentController.addDocument(_:)")
+        if !pendingDocuments.contains(where: { $0 === document }) {
+            pendingDocuments.append(document)
+        }
+    }
+
+    /// Unregisters a document.
+    ///
+    /// - Note: Pending in AtomicKit: Removes the stored reference.
+    open func removeDocument(_ document: NSDocument) {
+        AtomicKitPending.note("NSDocumentController.removeDocument(_:)")
+        pendingDocuments.removeAll { $0 === document }
+    }
+
+    /// Starts opening a document in response to an action.
+    ///
+    /// - Note: Pending in AtomicKit: Requires the application document picker.
+    open func openDocument(_ sender: Any?) {
+        AtomicKitPending.note("NSDocumentController.openDocument(_:)")
     }
 
     /// Crea el controlador (`AppKit.NSDocumentController.init()`).
