@@ -368,10 +368,23 @@ open class NSWindow: NSResponder {
                 updateDwmDarkMode(hwnd)
                 InvalidateRect(hwnd, nil, false)
             }
+            // On the Mac the views hear of a new effective look by themselves; in Windows the change is
+            // announced here, so the hosted views take the scheme again and draw themselves anew.
+            contentView?.viewDidChangeEffectiveAppearance()
             toolbarAppearanceDidChange()
         }
     }
     public var isDark: Bool { appearance.map { $0.name == .darkAqua } ?? WindowsAppearance.isDark }
+
+    #if os(Windows)
+    /// Whether this is the window that stands for the app, as the main window of AppKit is
+    /// (`AppKit.NSWindow.isMainWindow`): not a popover, a panel or a sheet.
+    public var isMainWindow: Bool {
+        guard !isPopoverWindow, !isNonActivatingPanel, sheetParent == nil else { return false }
+        if let key = NSApp.keyWindow { return key === self }
+        return NSApp.windows.first === self
+    }
+    #endif
 
     func updateDwmDarkMode(_ hwnd: HWND) {
         var dark: DWORD = isDark ? 1 : 0
@@ -402,6 +415,7 @@ open class NSWindow: NSResponder {
             let hr = DwmSetWindowAttribute(hwnd, 38, &backdrop, DWORD(MemoryLayout<DWORD>.size))
             dwmBackdropApplied = true
             isSidebarBackdropActive = (hr == 0)
+            setSystemMenuAllowed(false)
         } else if !wantsBackdrop, dwmBackdropApplied {
             var backdrop: DWORD = 1 // DWMSBT_NONE
             DwmSetWindowAttribute(hwnd, 38, &backdrop, DWORD(MemoryLayout<DWORD>.size))
@@ -409,8 +423,22 @@ open class NSWindow: NSResponder {
             DwmExtendFrameIntoClientArea(hwnd, &margins)
             dwmBackdropApplied = false
             isSidebarBackdropActive = false
+            setSystemMenuAllowed(false)
         }
         InvalidateRect(hwnd, nil, false)
+    }
+
+    /// Windows paints the buttons of its own title bar over any window with `WS_SYSMENU` that carries a system
+    /// backdrop, even where the client area covers the whole window. This window paints the semaphores of its own,
+    /// so the flag of the system menu goes away while a backdrop shines and comes back when it is over.
+    private func setSystemMenuAllowed(_ allowed: Bool) {
+        guard let hwnd else { return }
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE)
+        let masked = allowed ? style | LONG_PTR(WS_SYSMENU) : style & ~LONG_PTR(WS_SYSMENU)
+        guard masked != style else { return }
+        SetWindowLongPtrW(hwnd, GWL_STYLE, masked)
+        SetWindowPos(hwnd, nil, 0, 0, 0, 0,
+                     UINT(SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
     }
     /// The current pointer position in the window's client coordinates (top-left origin on Windows).
     public var mouseLocationOutsideOfEventStream: NSPoint {
@@ -928,6 +956,9 @@ open class NSWindow: NSResponder {
     /// Dispatches an event into the view responder chain.
     open func sendEvent(_ event: NSEvent) {
         #if os(Windows)
+        // The monitors of the app may take the event for itself before any view hears of it.
+        event.window = self
+        if NSEvent.throughLocalMonitors(event) == nil { return }
         // The items of the toolbar take the events over them; the content, the others.
         guard let contentView = toolbarTarget(for: event) ?? self.contentView else { return }
         #else
@@ -1493,7 +1524,7 @@ open class NSWindow: NSResponder {
         
         if isPopoverWindow { return createPopoverWindow(className: className, hInstance: hInstance) }
         if isNonActivatingPanel { return createNonActivatingPanelWindow(className: className, hInstance: hInstance) }
-        var dwStyle: DWORD = DWORD(WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME)
+        var dwStyle: DWORD = DWORD(WS_OVERLAPPED | WS_CAPTION | WS_THICKFRAME)
         if styleMask.contains(.miniaturizable) {
             dwStyle |= DWORD(WS_MINIMIZEBOX)
         }

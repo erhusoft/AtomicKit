@@ -70,6 +70,15 @@ public final class NSEvent: @unchecked Sendable {
     #if os(Windows)
     /// Whether it comes from a key that is held.
     public internal(set) var isARepeat = false
+    /// The window that the event came to (`AppKit.NSEvent.window`). Only the main thread touches it.
+    public internal(set) nonisolated(unsafe) weak var window: NSWindow?
+    /// How much the wheel or the touchpad scrolled sideways (`AppKit.NSEvent.scrollingDeltaX`). The wheel of a mouse
+    /// comes in lines, not in points.
+    public var scrollingDeltaX: Double { deltaX }
+    /// How much the wheel or the touchpad scrolled (`AppKit.NSEvent.scrollingDeltaY`).
+    public var scrollingDeltaY: Double { deltaY }
+    /// Whether the deltas come in points, as those of a touchpad do (`AppKit.NSEvent.hasPreciseScrollingDeltas`).
+    public var hasPreciseScrollingDeltas: Bool { false }
     #endif
 
     public init(
@@ -117,4 +126,92 @@ public final class NSEvent: @unchecked Sendable {
         )
     }
 }
+
+// MARK: - Local Monitors of the Events (Windows)
+
+#if os(Windows)
+/// A set of the types of events, to hear some of them alone (`AppKit.NSEvent.EventTypeMask`).
+public struct NSEventEventTypeMask: OptionSet, Sendable {
+    public let rawValue: UInt
+
+    public init(rawValue: UInt) {
+        self.rawValue = rawValue
+    }
+
+    public init(_ type: NSEventType) {
+        self.init(rawValue: 1 << type.rawValue)
+    }
+
+    public static let leftMouseDown = Self(.leftMouseDown)
+    public static let leftMouseUp = Self(.leftMouseUp)
+    public static let rightMouseDown = Self(.rightMouseDown)
+    public static let rightMouseUp = Self(.rightMouseUp)
+    public static let mouseMoved = Self(.mouseMoved)
+    public static let leftMouseDragged = Self(.leftMouseDragged)
+    public static let rightMouseDragged = Self(.rightMouseDragged)
+    public static let mouseEntered = Self(.mouseEntered)
+    public static let mouseExited = Self(.mouseExited)
+    public static let keyDown = Self(.keyDown)
+    public static let keyUp = Self(.keyUp)
+    public static let flagsChanged = Self(.flagsChanged)
+    public static let scrollWheel = Self(.scrollWheel)
+    public static let otherMouseDown = Self(.otherMouseDown)
+    public static let otherMouseUp = Self(.otherMouseUp)
+    public static let otherMouseDragged = Self(.otherMouseDragged)
+}
+
+/// One hearer of the events that the windows of the app get, started with `NSEvent.addLocalMonitorForEvents`.
+final class NSEventLocalMonitor: @unchecked Sendable {
+    let mask: NSEventEventTypeMask
+    let handler: @MainActor (NSEvent) -> NSEvent?
+    /// Taken out by `removeMonitor`, so a late event never goes to a monitor that is no more.
+    var isActive = true
+
+    init(mask: NSEventEventTypeMask, handler: @escaping @MainActor (NSEvent) -> NSEvent?) {
+        self.mask = mask
+        self.handler = handler
+    }
+}
+
+extension NSEvent {
+    private static let monitorLock = NSLock()
+    nonisolated(unsafe) private static var localMonitors: [NSEventLocalMonitor] = []
+
+    /// Starts to give the events of the types in `mask` to `handler` before the windows hand them to their views;
+    /// an event that the handler answers with `nil` stays with the app alone
+    /// (`AppKit.NSEvent.addLocalMonitorForEvents(matching:handler:)`).
+    public static func addLocalMonitorForEvents(matching mask: NSEventEventTypeMask,
+                                                handler: @escaping @MainActor (NSEvent) -> NSEvent?) -> Any {
+        let monitor = NSEventLocalMonitor(mask: mask, handler: handler)
+        monitorLock.lock()
+        localMonitors.append(monitor)
+        monitorLock.unlock()
+        return monitor
+    }
+
+    /// Takes a monitor out, so the events it heard go on to the windows as always (`AppKit.NSEvent.removeMonitor`).
+    public static func removeMonitor(_ eventMonitor: Any) {
+        guard let monitor = eventMonitor as? NSEventLocalMonitor else { return }
+        monitorLock.lock()
+        monitor.isActive = false
+        localMonitors.removeAll { $0 === monitor }
+        monitorLock.unlock()
+    }
+
+    /// Puts `event` through the monitors that hear its type, in the order they started; `nil` means that one of them
+    /// took it for itself.
+    @MainActor static func throughLocalMonitors(_ event: NSEvent) -> NSEvent? {
+        let mask = NSEventEventTypeMask(rawValue: 1 << event.type.rawValue)
+        monitorLock.lock()
+        let monitors = localMonitors.filter { $0.isActive && $0.mask.contains(mask) }
+        monitorLock.unlock()
+        var heard = event
+        for monitor in monitors {
+            guard let next = monitor.handler(heard) else { return nil }
+            heard = next
+        }
+        return heard
+    }
+}
+#endif
 
