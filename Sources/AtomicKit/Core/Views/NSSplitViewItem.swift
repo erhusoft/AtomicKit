@@ -36,7 +36,7 @@ open class NSSplitViewItem {
     /// How other panes respond when a pane collapses.
     public enum CollapseBehavior: Int, Sendable {
         /// Uses the default resizing behavior.
-        case default = 0
+        case `default` = 0
         /// Prefers resizing the split view.
         case preferResizingSplitViewWithFixedSiblings = 1
         /// Prefers resizing the sibling panes.
@@ -163,6 +163,22 @@ open class NSSplitViewItem {
     public func animator() -> Self {
         AtomicKitPending.note("NSSplitViewItem.animator()")
         return self
+    }
+
+    private var pendingHoldingPriority: NSLayoutConstraint.Priority = .defaultLow
+
+    /// The resistance to changing the pane thickness.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var holdingPriority: NSLayoutConstraint.Priority {
+        get {
+            AtomicKitPending.note("NSSplitViewItem.holdingPriority")
+            return pendingHoldingPriority
+        }
+        set {
+            AtomicKitPending.note("NSSplitViewItem.holdingPriority")
+            pendingHoldingPriority = newValue
+        }
     }
 
     private var pendingViewController: NSViewController

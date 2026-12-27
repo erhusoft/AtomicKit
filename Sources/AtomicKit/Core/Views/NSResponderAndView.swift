@@ -117,6 +117,14 @@ open class NSView: NSResponder {
         }
     }
 
+    /// The part of the view free from overlapping interface elements.
+    ///
+    /// - Note: Pending in AtomicKit: Returns the full view bounds.
+    open var safeAreaRect: NSRect {
+        AtomicKitPending.note("NSView.safeAreaRect")
+        return bounds
+    }
+
     /// The scroll view that contains this view.
     ///
     /// - Note: Pending in AtomicKit: Returns nil.
