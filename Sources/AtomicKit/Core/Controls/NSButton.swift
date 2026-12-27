@@ -7,6 +7,8 @@ import Foundation
 ///   (como `NSWindow.standardWindowButton(_:)`, que devuelve `nil`); no dibuja ni
 ///   responde a pulsaciones todavía.
 open class NSButton: NSView {
+    private var pendingTitle: String = ""
+
     /// El título que el botón muestra (`AppKit.NSButton.title`).
     ///
     /// - Note: Pending in AtomicKit: se guarda y se devuelve; el botón no dibuja su
