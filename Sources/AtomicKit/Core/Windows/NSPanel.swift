@@ -17,8 +17,12 @@ open class NSPanel: NSWindow {
         didSet { syncNativePanelProperties() }
     }
 
-    public var hidesOnDeactivate: Bool = true {
-        didSet { syncNativePanelProperties() }
+    public override var hidesOnDeactivate: Bool {
+        get { super.hidesOnDeactivate }
+        set {
+            super.hidesOnDeactivate = newValue
+            syncNativePanelProperties()
+        }
     }
 
     public var worksWhenModal: Bool = false {

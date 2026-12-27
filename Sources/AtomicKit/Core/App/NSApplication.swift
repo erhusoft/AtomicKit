@@ -52,6 +52,10 @@ public final class NSApplication {
 
     public static let shared = NSApplication()
     public weak var delegate: (any NSApplicationDelegate)?
+    // Pending AppKit members: storage so that what an app writes can be read back.
+    weak var pendingMainWindow: NSWindow?
+    var pendingMainMenu: NSMenu?
+    var pendingAppearance: NSAppearance?
     public private(set) var isRunning: Bool = false
     public private(set) var activationPolicy: ActivationPolicy = .regular
     public internal(set) var windows: [NSWindow] = []

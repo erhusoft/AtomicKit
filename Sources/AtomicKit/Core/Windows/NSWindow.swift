@@ -54,6 +54,25 @@ open class NSWindow: NSResponder {
     private var _isReleasedWhenClosed: Bool = true
     private var _toolbar: NSToolbar?
 
+    // Pending AppKit members: storage so that what an app writes can be read back.
+    weak var pendingDelegate: (any NSWindowDelegate)?
+    var pendingLevel: Level = .normal
+    var pendingHidesOnDeactivate = true
+    var pendingIdentifier: (any NSUserInterfaceItemIdentification)?
+
+    /// Si la ventana se esconde cuando la app deja de estar activa
+    /// (`AppKit.NSWindow.hidesOnDeactivate`).
+    ///
+    /// - Note: Pending in AtomicKit: se guarda y se devuelve, pero la ventana no se
+    ///   esconde sola todavía.
+    public var hidesOnDeactivate: Bool {
+        get { AtomicKitPending.note("NSWindow.hidesOnDeactivate"); return pendingHidesOnDeactivate }
+        set {
+            AtomicKitPending.note("NSWindow.hidesOnDeactivate")
+            pendingHidesOnDeactivate = newValue
+        }
+    }
+
     public var frame: NSRect {
         get {
             #if canImport(AppKit)
