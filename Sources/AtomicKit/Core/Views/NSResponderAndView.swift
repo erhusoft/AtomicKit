@@ -79,6 +79,9 @@ open class NSView: NSResponder {
     public var bounds: NSRect { NSRect(origin: .zero, size: frame.size) }
     public var subviews: [NSView] = []
     public weak var window: NSWindow?
+    // Pending AppKit members: storage so that what an app writes can be read back.
+    var pendingIsHidden = false
+    var pendingTranslatesAutoresizingMaskIntoConstraints = true
 
     public init(frame: NSRect) {
         self.frame = frame
