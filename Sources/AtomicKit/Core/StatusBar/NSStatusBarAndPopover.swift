@@ -297,6 +297,8 @@ open class NSPopover {
     public internal(set) var isShown: Bool = false
 
     #if os(Windows)
+    var pendingAnimates = true
+
     /// Told when it closes.
     public weak var delegate: (any NSPopoverDelegate)?
     /// The look of what it shows, or `nil` to follow the one of Windows.

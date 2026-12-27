@@ -132,6 +132,13 @@ open class NSView: NSResponder {
         AtomicKitPending.note("NSView.registerForDraggedTypes(_:)")
     }
 
+    /// Performs pending layout for the view and its descendants.
+    ///
+    /// - Note: Pending in AtomicKit: Requires layout invalidation tracking.
+    open func layoutSubtreeIfNeeded() {
+        AtomicKitPending.note("NSView.layoutSubtreeIfNeeded()")
+    }
+
     /// Scrolls so the point aligns with the visible origin.
     ///
     /// - Note: Pending in AtomicKit: Requires a scrolling container.
@@ -157,7 +164,7 @@ open class NSView: NSResponder {
     var pendingIsHidden = false
     var pendingTranslatesAutoresizingMaskIntoConstraints = true
 
-    public init(frame: NSRect) {
+    public init(frame: NSRect = .zero) {
         self.frame = frame
         super.init()
     }

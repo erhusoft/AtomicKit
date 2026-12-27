@@ -11,12 +11,25 @@ import AtomicGraphics
 @MainActor public protocol NSPopoverDelegate: AnyObject {
     /// Whether a transient popover may close as the user asks.
     func popoverShouldClose(_ popover: NSPopover) -> Bool
+    /// Receives notification after the popover closes.
     func popoverDidClose(_ notification: Notification)
+
+    /// Receives notification before the popover closes.
+    ///
+    /// - Note: Pending in AtomicKit: The Windows popover does not dispatch this callback yet.
+    func popoverWillClose(_ notification: Notification)
 }
 
 extension NSPopoverDelegate {
     public func popoverShouldClose(_ popover: NSPopover) -> Bool { true }
     public func popoverDidClose(_ notification: Notification) {}
+
+    /// Receives notification before the popover closes.
+    ///
+    /// - Note: Pending in AtomicKit: Provides the default for an optional callback.
+    public func popoverWillClose(_ notification: Notification) {
+        AtomicKitPending.note("NSPopoverDelegate.popoverWillClose(_:)")
+    }
 }
 
 extension NSPopover {

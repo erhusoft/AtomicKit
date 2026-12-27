@@ -224,6 +224,15 @@ open class NSViewController: NSResponder {
     }
 
     open func viewDidLoad() {}
+
+    #if !canImport(AppKit)
+    /// Receives notice that the controller view is about to appear.
+    ///
+    /// - Note: Pending in AtomicKit: The hosting layer does not dispatch this lifecycle callback yet.
+    open func viewWillAppear() {
+        AtomicKitPending.note("NSViewController.viewWillAppear()")
+    }
+    #endif
 }
 
 // MARK: - NSViewToolTipOwner
