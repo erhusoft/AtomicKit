@@ -9,6 +9,40 @@ import WinSDK
 /// Base responder for handling user events (`AppKit.NSResponder`).
 @MainActor @preconcurrency
 open class NSResponder {
+#if !canImport(AppKit)
+    private var pendingMenu: NSMenu?
+
+    /// The contextual menu associated with the responder.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var menu: NSMenu? {
+        get {
+            AtomicKitPending.note("NSResponder.menu")
+            return pendingMenu
+        }
+        set {
+            AtomicKitPending.note("NSResponder.menu")
+            pendingMenu = newValue
+        }
+    }
+
+    /// Whether the responder can receive keyboard focus.
+    ///
+    /// - Note: Pending in AtomicKit: Returns false.
+    open var acceptsFirstResponder: Bool {
+        AtomicKitPending.note("NSResponder.acceptsFirstResponder")
+        return false
+    }
+
+    /// Handles a keyboard shortcut delivered to the responder.
+    ///
+    /// - Note: Pending in AtomicKit: Returns false. Dispatching shortcuts requires a Swift action dispatch mechanism.
+    open func performKeyEquivalent(with event: NSEvent) -> Bool {
+        AtomicKitPending.note("NSResponder.performKeyEquivalent(with:)")
+        return false
+    }
+#endif
+
     public weak var nextResponder: NSResponder?
 
     public init() {}
@@ -66,6 +100,46 @@ public enum NSCursorStyle: Equatable, Hashable, Sendable {
 
 /// A view element inside a window hierarchy (`AppKit.NSView`).
 open class NSView: NSResponder {
+#if !canImport(AppKit)
+    private var pendingClipsToBounds: Bool = false
+
+    /// Whether the view clips drawing at its bounds.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var clipsToBounds: Bool {
+        get {
+            AtomicKitPending.note("NSView.clipsToBounds")
+            return pendingClipsToBounds
+        }
+        set {
+            AtomicKitPending.note("NSView.clipsToBounds")
+            pendingClipsToBounds = newValue
+        }
+    }
+
+    /// The scroll view that contains this view.
+    ///
+    /// - Note: Pending in AtomicKit: Returns nil.
+    open var enclosingScrollView: NSScrollView? {
+        AtomicKitPending.note("NSView.enclosingScrollView")
+        return nil
+    }
+
+    /// Declares the pasteboard types accepted as drops.
+    ///
+    /// - Note: Pending in AtomicKit: Requires view drop registration.
+    open func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {
+        AtomicKitPending.note("NSView.registerForDraggedTypes(_:)")
+    }
+
+    /// Scrolls so the point aligns with the visible origin.
+    ///
+    /// - Note: Pending in AtomicKit: Requires a scrolling container.
+    open func scroll(_ point: NSPoint) {
+        AtomicKitPending.note("NSView.scroll(_:)")
+    }
+#endif
+
     public typealias ToolTipTag = Int
     /// Cursor to show when the pointer is at `point` (view coordinates, top-left origin).
     open func cursorStyle(at point: NSPoint) -> NSCursorStyle { .arrow }

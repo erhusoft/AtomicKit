@@ -59,13 +59,18 @@ public protocol NSUserInterfaceItemIdentification: AnyObject {}
 ///
 /// - Note: Pending in AtomicKit: se puede crear, guardar y comparar, pero ninguna pieza
 ///   de la interfaz lo consulta todavía.
-public final class NSUserInterfaceItemIdentifier: NSUserInterfaceItemIdentification, Hashable, Sendable {
+public final class NSUserInterfaceItemIdentifier: NSUserInterfaceItemIdentification, RawRepresentable, Hashable, Sendable {
     /// La cadena con la que se bautizó la pieza.
     public let rawValue: String
 
     /// Crea un identificador con el nombre dado (`AppKit.NSUserInterfaceItemIdentifier.init(_:)`).
     public init(_ rawValue: String) {
         self.rawValue = rawValue
+    }
+
+    /// Creates an identifier from its stored string value.
+    public convenience init(rawValue: String) {
+        self.init(rawValue)
     }
 
     public static func == (a: NSUserInterfaceItemIdentifier, b: NSUserInterfaceItemIdentifier) -> Bool {
