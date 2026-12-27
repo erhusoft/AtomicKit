@@ -34,6 +34,13 @@ open class NSResponder {
         return false
     }
 
+    /// Scrolls the current selection to the center of the view.
+    ///
+    /// - Note: Pending in AtomicKit: Requires text selection, scrolling and Swift action dispatch.
+    open func centerSelectionInVisibleArea(_ sender: Any?) {
+        AtomicKitPending.note("NSResponder.centerSelectionInVisibleArea(_:)")
+    }
+
     /// Handles a keyboard shortcut delivered to the responder.
     ///
     /// - Note: Pending in AtomicKit: Returns false. Dispatching shortcuts requires a Swift action dispatch mechanism.

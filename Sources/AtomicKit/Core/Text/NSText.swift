@@ -22,7 +22,7 @@ public enum NSTextAlignment: UInt, Sendable {
 ///
 /// - Note: Pending in AtomicKit: guarda sus propiedades; no dibuja ni edita el texto
 ///   todavía.
-open class NSText {
+open class NSText: NSView {
     /// El texto que la vista muestra (`AppKit.NSText.string`).
     ///
     /// - Note: Pending in AtomicKit: se guarda y se devuelve; no se dibuja todavía.
@@ -56,11 +56,29 @@ open class NSText {
         }
     }
 
+    private var pendingIsEditable: Bool = false
+
+    /// Whether the user can edit the text.
+    ///
+    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    open var isEditable: Bool {
+        get {
+            AtomicKitPending.note("NSText.isEditable")
+            return pendingIsEditable
+        }
+        set {
+            AtomicKitPending.note("NSText.isEditable")
+            pendingIsEditable = newValue
+        }
+    }
+
     private var pendingString = ""
     private var pendingFont: NSFont?
     private var pendingAlignment: NSTextAlignment = .natural
 
     /// Crea el texto en el rectángulo dado (`AppKit.NSText.init(frame:)`).
-    public init(frame frameRect: NSRect) {}
+    public override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+    }
 }
 #endif
