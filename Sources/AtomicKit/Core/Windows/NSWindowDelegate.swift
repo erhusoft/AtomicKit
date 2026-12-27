@@ -61,7 +61,7 @@ public protocol NSUserInterfaceItemIdentification: AnyObject {}
 ///   de la interfaz lo consulta todavía.
 public final class NSUserInterfaceItemIdentifier: NSUserInterfaceItemIdentification, Hashable, Sendable {
     /// La cadena con la que se bautizó la pieza.
-    public var rawValue: String
+    public let rawValue: String
 
     /// Crea un identificador con el nombre dado (`AppKit.NSUserInterfaceItemIdentifier.init(_:)`).
     public init(_ rawValue: String) {
