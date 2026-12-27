@@ -8,6 +8,7 @@ import Foundation
 ///   responde a pulsaciones todavía.
 open class NSButton: NSView {
     private var pendingTitle: String = ""
+    var pendingHasDestructiveAction = false
 
     /// El título que el botón muestra (`AppKit.NSButton.title`).
     ///
