@@ -1580,10 +1580,11 @@ open class NSWindow: NSResponder {
             NSApplication.shared.windows.removeAll { $0 === window }
             let app = NSApplication.shared
             if ProcessInfo.processInfo.environment["ATOMICKIT_TRACE_CLOSE"] == "1" {
-                for remaining in app.windows {
-                    let line = "remaining \(type(of: remaining)) title=\(remaining.title) visible=\(remaining.isVisible) minimized=\(remaining.isMiniaturized) style=\(remaining.styleMask)\n"
-                    FileHandle.standardError.write(Data(line.utf8))
+                let remaining = app.windows.map {
+                    "\(type(of: $0)) title=\($0.title) visible=\($0.isVisible) minimized=\($0.isMiniaturized) style=\($0.styleMask)"
                 }
+                let message = (["WM_DESTROY title=\(window.title) remaining=\(remaining.count)"] + remaining).joined(separator: "\n") + "\n"
+                traceWindowClose(message)
             }
             if window.terminationState.kind == .document,
                shouldTerminateAfterClosingWindow(remaining: app.windows.map(\.terminationState), delegateDecision: {
@@ -1598,6 +1599,21 @@ open class NSWindow: NSResponder {
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
         }
     }
+
+    #if canImport(WinSDK)
+    /// GUI executables may have no stderr handle. Keep the opt-in trace in the temporary directory as well.
+    private static func traceWindowClose(_ message: String) {
+        let data = Data(message.utf8)
+        try? FileHandle.standardError.write(contentsOf: data)
+        let process = ProcessInfo.processInfo
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("AtomicKit-close-\(process.processIdentifier).log")
+        if !FileManager.default.fileExists(atPath: url.path) { FileManager.default.createFile(atPath: url.path, contents: nil) }
+        guard let file = try? FileHandle(forWritingTo: url) else { return }
+        defer { try? file.close() }
+        _ = try? file.seekToEnd()
+        try? file.write(contentsOf: data)
+    }
+    #endif
 
     private func createNativeWindow() {
         let className = "SAGCustomChromeWindowHostClass"
