@@ -15,11 +15,14 @@ import WinSDK
 
     /// Whether the process ends when the last window of the app closes (`AppKit`'s
     /// `applicationShouldTerminateAfterLastWindowClosed`), which is so unless the delegate says otherwise.
-    func applicationShouldTerminateAfterLastWindowClosed() -> Bool
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool
 }
 
 @MainActor extension NSApplicationDelegate {
-    public func applicationShouldTerminateAfterLastWindowClosed() -> Bool { true }
+    public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        sender.usedDefaultTerminationDecision = true
+        return true
+    }
 }
 
 /// The singleton application manager, running the Win32 message loop on Windows (`AppKit.NSApplication`).
@@ -51,6 +54,7 @@ public final class NSApplication {
     }
 
     public static let shared = NSApplication()
+    public static let willTerminateNotification = Notification.Name("NSApplicationWillTerminateNotification")
     public weak var delegate: (any NSApplicationDelegate)?
     // Pending AppKit members: storage so that what an app writes can be read back.
     weak var pendingMainWindow: NSWindow?
@@ -63,6 +67,18 @@ public final class NSApplication {
     public private(set) var activationPolicy: ActivationPolicy = .regular
     public internal(set) var windows: [NSWindow] = []
     public internal(set) var keyWindow: NSWindow?
+    fileprivate var usedDefaultTerminationDecision = false
+
+    /// Uses the delegate's answer when supplied, and the scene's policy otherwise.
+    public func shouldTerminateAfterLastWindowClosed(
+        delegate: (any NSApplicationDelegate)?, fallback: Bool
+    ) -> Bool {
+        let previous = usedDefaultTerminationDecision
+        usedDefaultTerminationDecision = false
+        defer { usedDefaultTerminationDecision = previous }
+        let answer = delegate?.applicationShouldTerminateAfterLastWindowClosed(self)
+        return usedDefaultTerminationDecision ? fallback : answer ?? fallback
+    }
 
     private init() {}
 
@@ -141,6 +157,11 @@ public final class NSApplication {
         }
         #elseif canImport(WinSDK)
         WindowsEventLoop.run(while: { isRunning })
+        if isRunning {
+            isRunning = false
+            NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: self)
+            exit(0)
+        }
         #endif
     }
 

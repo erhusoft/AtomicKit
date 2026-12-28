@@ -333,6 +333,13 @@ open class NSWindow: NSResponder {
 
     public var isMiniaturized: Bool { hwnd.map { IsIconic($0) } ?? false }
 
+    private var terminationState: WindowTerminationState {
+        let auxiliary = self is NSPanel || isPopoverWindow || isNonActivatingPanel
+            || sheetParent != nil || styleMask.contains(.utilityWindow)
+        return WindowTerminationState(kind: auxiliary ? .auxiliary : .document,
+                                      isVisible: isVisible, isMiniaturized: isMiniaturized)
+    }
+
     /// Full monitor bounds and work area (excluding taskbar) in top-left screen coordinates.
     public var screenMetrics: (bounds: NSRect, visible: NSRect) {
         var info = MONITORINFO()
@@ -1571,9 +1578,17 @@ open class NSWindow: NSResponder {
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0)
             #if canImport(WinSDK)
             NSApplication.shared.windows.removeAll { $0 === window }
-            // The process ends with the last window only when the delegate of the app says so, as on the Mac.
-            if NSApplication.shared.windows.isEmpty,
-               NSApplication.shared.delegate?.applicationShouldTerminateAfterLastWindowClosed() ?? true {
+            let app = NSApplication.shared
+            if ProcessInfo.processInfo.environment["ATOMICKIT_TRACE_CLOSE"] == "1" {
+                for remaining in app.windows {
+                    let line = "remaining \(type(of: remaining)) title=\(remaining.title) visible=\(remaining.isVisible) minimized=\(remaining.isMiniaturized) style=\(remaining.styleMask)\n"
+                    FileHandle.standardError.write(Data(line.utf8))
+                }
+            }
+            if window.terminationState.kind == .document,
+               shouldTerminateAfterClosingWindow(remaining: app.windows.map(\.terminationState), delegateDecision: {
+                   app.shouldTerminateAfterLastWindowClosed(delegate: app.delegate, fallback: true)
+               }) {
                 PostQuitMessage(0)
             }
             #endif
