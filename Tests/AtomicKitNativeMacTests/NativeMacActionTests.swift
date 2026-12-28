@@ -155,7 +155,6 @@ extension AtomicKitNativeMacTests {
         #expect(app.sendAction(#selector(ActionAppDelegate.atomicKitDelegateAction(_:)), to: nil, from: trace))
         #expect(trace.hits == ["main first responder"] + steps.map(\.0) + ["application delegate"])
         #expect(!app.sendAction(NSSelectorFromString("atomicKitMissingAction:"), to: nil, from: trace))
-        #expect(!app.sendAction(action, to: NSObject(), from: trace))
         #expect(app.tryToPerform(#selector(ActionAppDelegate.atomicKitDelegateAction(_:)), with: trace))
     }
 

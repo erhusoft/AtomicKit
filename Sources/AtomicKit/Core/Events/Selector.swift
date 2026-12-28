@@ -1,8 +1,10 @@
 #if !canImport(AppKit)
 /// The name of an action or callback on platforms without Objective-C selectors.
 ///
-/// - Note: Pending in AtomicKit: Stores the name for API compatibility. Invoking
-///   the selector requires a Swift action dispatch mechanism.
+/// On Windows, use `Selector("save:")` in application code and register a handler
+/// with ``NSApplication/registerAction(_:on:handler:)``. The Swift compiler
+/// requires Objective-C interoperability to compile `#selector`. For buttons
+/// whose action stays local, prefer the closure in ``NSControl/onAction``.
 public struct Selector: RawRepresentable, Hashable, Sendable {
     /// The selector name, including any argument separators.
     public let rawValue: String

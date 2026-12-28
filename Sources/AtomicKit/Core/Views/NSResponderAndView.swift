@@ -27,11 +27,21 @@ open class NSResponder {
     }
 
     /// Whether the responder can receive keyboard focus.
-    ///
-    /// - Note: Pending in AtomicKit: Returns false.
-    open var acceptsFirstResponder: Bool {
-        AtomicKitPending.note("NSResponder.acceptsFirstResponder")
-        return false
+    open var acceptsFirstResponder: Bool { false }
+
+    /// Returns whether the responder agrees to receive focus.
+    open func becomeFirstResponder() -> Bool { true }
+
+    /// Returns whether the responder agrees to relinquish focus.
+    open func resignFirstResponder() -> Bool { true }
+
+    /// Attempts an action on this receiver, then follows ``nextResponder``.
+    @discardableResult
+    open func tryToPerform(_ action: Selector, with object: Any?) -> Bool {
+        NSApp.actionDispatcher.send(
+            action.rawValue, to: nil, from: object,
+            candidates: ActionDispatcher.chain(startingAt: self, next: { ($0 as? NSResponder)?.nextResponder })
+        )
     }
 
     /// Scrolls the current selection to the center of the view.
@@ -186,6 +196,10 @@ open class NSView: NSResponder {
     }
 #endif
 
+    #if !canImport(AppKit)
+    var attachedGestureRecognizers: [NSGestureRecognizer] = []
+    #endif
+
     public typealias ToolTipTag = Int
     /// Cursor to show when the pointer is at `point` (view coordinates, top-left origin).
     open func cursorStyle(at point: NSPoint) -> NSCursorStyle { .arrow }
@@ -198,7 +212,14 @@ open class NSView: NSResponder {
     }
     public var bounds: NSRect { NSRect(origin: .zero, size: frame.size) }
     public var subviews: [NSView] = []
-    public weak var window: NSWindow?
+    public weak var window: NSWindow? {
+        didSet {
+            #if !canImport(AppKit)
+            guard oldValue !== window else { return }
+            for subview in subviews { subview.window = window }
+            #endif
+        }
+    }
     // Pending AppKit members: storage so that what an app writes can be read back.
     var pendingIsHidden = false
     var pendingTranslatesAutoresizingMaskIntoConstraints = true

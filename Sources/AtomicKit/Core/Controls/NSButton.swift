@@ -1,12 +1,38 @@
 #if !canImport(AppKit)
 import Foundation
 
-/// Un botón de la interfaz (`AppKit.NSButton`).
-///
-/// - Note: Pending in AtomicKit: el tipo existe para completar las firmas que lo piden
-///   (como `NSWindow.standardWindowButton(_:)`, que devuelve `nil`); no dibuja ni
-///   responde a pulsaciones todavía.
+/// A push button that sends its action when activated.
 open class NSButton: NSControl {
+    private var isTrackingClick = false
+
+    /// Whether the button can take focus for keyboard activation.
+    open override var acceptsFirstResponder: Bool { isEnabled }
+
+    /// Creates a button that sends a registered named action.
+    public convenience init(title: String, target: Any?, action: Selector?) {
+        self.init(frame: .zero)
+        self.title = title
+        self.target = target.map { $0 as AnyObject }
+        self.action = action
+    }
+
+    /// Creates a button with a local action closure.
+    public convenience init(title: String, onAction: @escaping @MainActor (NSControl) -> Void) {
+        self.init(frame: .zero)
+        self.title = title
+        self.onAction = onAction
+    }
+
+    open override func mouseDown(with event: NSEvent) {
+        isTrackingClick = isEnabled && bounds.contains(event.locationInWindow)
+    }
+
+    open override func mouseUp(with event: NSEvent) {
+        let activates = isTrackingClick && bounds.contains(event.locationInWindow)
+        isTrackingClick = false
+        if activates { performClick(nil) }
+    }
+
     private var pendingTitle: String = ""
     var pendingHasDestructiveAction = false
 

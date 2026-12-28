@@ -14,17 +14,10 @@ extension NSApplication {
         case terminateLater = 2
     }
 
-    /// La ventana que la app tiene al frente para atender al usuario
-    /// (`AppKit.NSApplication.mainWindow`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve, pero no se asigna sola
-    ///   todavía; la app la fija si la necesita.
+    /// The main document window used for application actions.
     public var mainWindow: NSWindow? {
-        get { AtomicKitPending.note("NSApplication.mainWindow"); return pendingMainWindow }
-        set {
-            AtomicKitPending.note("NSApplication.mainWindow")
-            pendingMainWindow = newValue
-        }
+        get { pendingMainWindow }
+        set { pendingMainWindow = newValue }
     }
 
     /// El menú principal de la app, el que muestra la barra del sistema

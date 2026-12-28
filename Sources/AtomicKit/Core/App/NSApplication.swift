@@ -54,6 +54,9 @@ public final class NSApplication {
     public weak var delegate: (any NSApplicationDelegate)?
     // Pending AppKit members: storage so that what an app writes can be read back.
     weak var pendingMainWindow: NSWindow?
+    #if !canImport(AppKit)
+    let actionDispatcher = ActionDispatcher()
+    #endif
     var pendingMainMenu: NSMenu?
     var pendingAppearance: NSAppearance?
     public private(set) var isRunning: Bool = false

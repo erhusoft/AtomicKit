@@ -35,36 +35,30 @@ open class NSControl: NSView {
         }
     }
 
-    private weak var pendingTarget: AnyObject?
+    /// The receiver of the control's named action. A nil receiver uses the responder chain.
+    open weak var target: AnyObject?
 
-    /// The object that receives the action.
+    /// The action sent when the control is activated.
+    open var action: Selector?
+
+    /// The closure invoked when the control is activated.
     ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value. Invoking the action requires a Swift action dispatch mechanism.
-    open var target: AnyObject? {
-        get {
-            AtomicKitPending.note("NSControl.target")
-            return pendingTarget
-        }
-        set {
-            AtomicKitPending.note("NSControl.target")
-            pendingTarget = newValue
-        }
-    }
-
-    private var pendingAction: Selector?
-
-    /// The selector sent when the control is activated.
+    /// Prefer this for actions that belong to the control. The closure receives the
+    /// control as its sender and takes precedence over ``action``.
     ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value. Invoking the action requires a Swift action dispatch mechanism.
-    open var action: Selector? {
-        get {
-            AtomicKitPending.note("NSControl.action")
-            return pendingAction
-        }
-        set {
-            AtomicKitPending.note("NSControl.action")
-            pendingAction = newValue
-        }
+    /// ```swift
+    /// button.onAction = { [weak editor] _ in editor?.save() }
+    /// ```
+    public var onAction: (@MainActor (NSControl) -> Void)?
+
+    /// Whether the control accepts activation.
+    open var isEnabled = true
+
+    /// Sends a named action with this control as the sender.
+    @discardableResult
+    open func sendAction(_ action: Selector?, to target: Any?) -> Bool {
+        guard let action else { return false }
+        return NSApp.sendAction(action, to: target, from: self)
     }
 
     /// The size category of a control.
@@ -145,11 +139,14 @@ open class NSControl: NSView {
         }
     }
 
-    /// Simulates activation of the control.
-    ///
-    /// - Note: Pending in AtomicKit: Invoking an action requires a Swift action dispatch mechanism.
+    /// Activates the control and delivers its configured action.
     open func performClick(_ sender: Any?) {
-        AtomicKitPending.note("NSControl.performClick(_:)")
+        guard isEnabled else { return }
+        if let onAction {
+            onAction(self)
+        } else {
+            sendAction(action, to: target)
+        }
     }
 
     private var pendingStringValue = ""

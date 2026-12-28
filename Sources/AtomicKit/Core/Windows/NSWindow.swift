@@ -70,6 +70,8 @@ open class NSWindow: NSResponder {
 
     #if !canImport(AppKit)
     var pendingAlphaValue: AtomicGraphics.CGFloat = 1
+    weak var focusedResponder: NSResponder?
+    weak var mouseActionView: NSView?
     #endif
     var pendingIdentifier: (any NSUserInterfaceItemIdentification)?
 
@@ -687,6 +689,9 @@ open class NSWindow: NSResponder {
         }
         self.isKeyWindow = true
         NSApplication.shared.keyWindow = self
+        #if !canImport(AppKit)
+        makeMain()
+        #endif
     }
 
     open func makeKeyAndOrderFront(_ sender: Any?) {
@@ -728,6 +733,11 @@ open class NSWindow: NSResponder {
             NSApplication.shared.keyWindow = next
             next?.isKeyWindow = true
         }
+        #if !canImport(AppKit)
+        if NSApp.mainWindow === self {
+            NSApp.mainWindow = NSApp.windows.first { $0 !== self && $0.isVisible && $0.canBecomeMain }
+        }
+        #endif
         #if canImport(AppKit)
         nativeAppKitWindow?.orderOut(sender)
         #endif
@@ -999,8 +1009,13 @@ open class NSWindow: NSResponder {
         #else
         guard let contentView else { return }
         #endif
-        // Convert event location from window space to contentView local space
-        let localPoint = contentView.convert(event.locationInWindow, from: nil)
+        #if os(Windows)
+        let eventView = actionEventView(for: event, root: contentView)
+        let localPoint = eventView.actionLocation(fromWindow: event.locationInWindow)
+        #else
+        let eventView = contentView
+        let localPoint = eventView.convert(event.locationInWindow, from: nil)
+        #endif
         let localEvent = NSEvent(
             type: event.type,
             location: localPoint,
@@ -1015,25 +1030,34 @@ open class NSWindow: NSResponder {
         )
         #if os(Windows)
         localEvent.isARepeat = event.isARepeat
-        if event.type == .rightMouseDown { return contentView.rightMouseDown(with: localEvent) }
-        if event.type == .mouseExited { return contentView.mouseExited(with: localEvent) }
+        localEvent.window = self
+        if event.type == .rightMouseDown { return eventView.rightMouseDown(with: localEvent) }
+        if event.type == .mouseExited { return eventView.mouseExited(with: localEvent) }
         #endif
 
         switch event.type {
         case .leftMouseDown:
-            contentView.mouseDown(with: localEvent)
+            eventView.mouseDown(with: localEvent)
         case .leftMouseUp:
-            contentView.mouseUp(with: localEvent)
+            eventView.mouseUp(with: localEvent)
         case .mouseMoved:
-            contentView.mouseMoved(with: localEvent)
+            eventView.mouseMoved(with: localEvent)
         case .leftMouseDragged:
-            contentView.mouseDragged(with: localEvent)
+            eventView.mouseDragged(with: localEvent)
         case .scrollWheel:
-            contentView.scrollWheel(with: localEvent)
+            eventView.scrollWheel(with: localEvent)
         case .keyDown:
-            contentView.keyDown(with: localEvent)
+            #if !canImport(AppKit)
+            (focusedResponder == nil ? eventView : firstResponder)?.keyDown(with: localEvent)
+            #else
+            eventView.keyDown(with: localEvent)
+            #endif
         case .keyUp:
-            contentView.keyUp(with: localEvent)
+            #if !canImport(AppKit)
+            (focusedResponder == nil ? eventView : firstResponder)?.keyUp(with: localEvent)
+            #else
+            eventView.keyUp(with: localEvent)
+            #endif
         default:
             break
         }
@@ -1257,6 +1281,8 @@ open class NSWindow: NSResponder {
         case UINT(WM_ACTIVATE):
             if wParam & 0xFFFF == WPARAM(WA_INACTIVE) {
                 window.resignedForPopovers(to: HWND(bitPattern: Int(lParam)))
+            } else if !window.isNonActivatingPanel && !window.isPopoverWindow {
+                window.makeKey()
             }
             InvalidateRect(hwnd, nil, false)
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)

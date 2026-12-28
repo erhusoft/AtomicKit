@@ -27,16 +27,36 @@ extension NSEvent {
     }
 }
 
-// MARK: - Pending members of NSView
-
 #if !canImport(AppKit)
 extension NSView {
-    /// Añade el reconocedor de gestos a la vista (`AppKit.NSView.addGestureRecognizer(_:)`).
-    ///
-    /// - Note: Pending in AtomicKit: guarda nada todavía; ningún gesto se reconoce
-    ///   todavía.
-    public func addGestureRecognizer(_ recognizer: NSGestureRecognizer) {
-        AtomicKitPending.note("NSView.addGestureRecognizer(_:)")
+    /// Attaches a gesture recognizer to the view.
+    public func addGestureRecognizer(_ gestureRecognizer: NSGestureRecognizer) {
+        guard gestureRecognizer.view !== self else { return }
+        gestureRecognizer.view?.removeGestureRecognizer(gestureRecognizer)
+        attachedGestureRecognizers.append(gestureRecognizer)
+        gestureRecognizer.view = self
+    }
+
+    /// Detaches a gesture recognizer from the view.
+    public func removeGestureRecognizer(_ gestureRecognizer: NSGestureRecognizer) {
+        guard gestureRecognizer.view === self else { return }
+        attachedGestureRecognizers.removeAll { $0 === gestureRecognizer }
+        gestureRecognizer.view = nil
+    }
+
+    func actionLocation(fromWindow point: NSPoint) -> NSPoint {
+        ActionDispatcher.chain(startingAt: self, next: { ($0 as? NSView)?.nextResponder })
+            .compactMap { $0 as? NSView }
+            .reduce(point) { point, view in
+                NSPoint(x: point.x - view.frame.origin.x, y: point.y - view.frame.origin.y)
+            }
+    }
+
+    func actionHitView(at point: NSPoint) -> NSView {
+        for subview in subviews.reversed() where !subview.pendingIsHidden && subview.frame.contains(point) {
+            return subview.actionHitView(at: subview.convert(point, from: self))
+        }
+        return self
     }
 }
 #endif
