@@ -3,22 +3,15 @@ import Foundation
 
 extension NSMenu {
     /// The delegate receiving menu updates.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
     public var delegate: (any NSMenuDelegate)? {
-        get {
-            AtomicKitPending.note("NSMenu.delegate")
-            return pendingDelegate
-        }
-        set {
-            AtomicKitPending.note("NSMenu.delegate")
-            pendingDelegate = newValue
-        }
+        get { menuDelegate }
+        set { menuDelegate = newValue }
     }
 
-    /// The notification name for a menu item sending its action.
-    ///
-    /// - Note: Pending in AtomicKit: Posting it requires a Swift action dispatch mechanism.
+    /// Posted before invoking a selected menu item's action.
+    public static let willSendActionNotification = Notification.Name("NSMenuWillSendActionNotification")
+
+    /// Posted after invoking a selected menu item's action.
     public static let didSendActionNotification = Notification.Name("NSMenuDidSendActionNotification")
 }
 #endif

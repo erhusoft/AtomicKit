@@ -44,12 +44,12 @@ open class NSControl: NSView {
     /// The closure invoked when the control is activated.
     ///
     /// Prefer this for actions that belong to the control. The closure receives the
-    /// control as its sender and takes precedence over ``action``.
+    /// control as its sender on the main actor and takes precedence over ``action``.
     ///
     /// ```swift
     /// button.onAction = { [weak editor] _ in editor?.save() }
     /// ```
-    public var onAction: (@MainActor (NSControl) -> Void)?
+    public final var onAction: ((NSControl) -> Void)?
 
     /// Whether the control accepts activation.
     open var isEnabled = true

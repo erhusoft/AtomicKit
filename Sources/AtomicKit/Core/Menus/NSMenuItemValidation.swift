@@ -1,15 +1,25 @@
 #if !canImport(AppKit)
-import Foundation
-
-/// The contract for deciding whether a menu command is available.
-///
-/// - Note: Pending in AtomicKit: Using validation in menus requires a Swift
-///   action dispatch mechanism that resolves the command's target.
+/// Lets the resolved target decide whether a menu item is available.
 @MainActor
 public protocol NSMenuItemValidation: AnyObject {
-    /// Checks whether the supplied item should be enabled.
-    ///
-    /// - Note: Pending in AtomicKit: Menus do not dispatch this callback yet.
+    /// Returns whether the supplied menu item should be enabled.
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool
+}
+
+/// The action and tag exposed to a general user interface validator.
+@MainActor
+public protocol NSValidatedUserInterfaceItem: AnyObject {
+    /// The item's registered action name.
+    var action: Selector? { get }
+
+    /// The application-defined identifier for the item.
+    var tag: Int { get }
+}
+
+/// Supplies validation shared by user interface commands.
+@MainActor
+public protocol NSUserInterfaceValidations: AnyObject {
+    /// Returns whether the supplied command is available.
+    func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool
 }
 #endif

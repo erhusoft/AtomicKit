@@ -17,7 +17,7 @@ open class NSButton: NSControl {
     }
 
     /// Creates a button with a local action closure.
-    public convenience init(title: String, onAction: @escaping @MainActor (NSControl) -> Void) {
+    public convenience init(title: String, onAction: @escaping (NSControl) -> Void) {
         self.init(frame: .zero)
         self.title = title
         self.onAction = onAction

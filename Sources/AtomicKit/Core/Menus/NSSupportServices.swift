@@ -212,10 +212,12 @@ public final class NSPasteboard: @unchecked Sendable {
 /// An item in a menu (`AppKit.NSMenuItem`).
 open class NSMenuItem: @unchecked Sendable {
     public var title: String
+
+    /// The Swift closure executed when the menu item is selected.
     public var action: (() -> Void)? {
         didSet {
             #if !canImport(AppKit)
-            pendingSelectorAction = nil
+            selectorAction = nil
             #endif
         }
     }
@@ -228,8 +230,8 @@ open class NSMenuItem: @unchecked Sendable {
     public var submenu: NSMenu?
     #if !canImport(AppKit)
     var pendingRepresentedObject: Any?
-    weak var pendingTarget: AnyObject?
-    var pendingSelectorAction: Selector?
+    weak var actionTarget: AnyObject?
+    var selectorAction: Selector?
     #endif
 
     public init(
@@ -248,17 +250,17 @@ open class NSMenuItem: @unchecked Sendable {
     #if !canImport(AppKit)
     /// Creates a menu item associated with a named action.
     ///
-    /// - Note: Pending in AtomicKit: Stores the selector. Invoking it requires a Swift action dispatch mechanism.
+    /// Register the selector on the target, or use the initializer that accepts a
+    /// Swift closure for a command local to this item.
     @_disfavoredOverload
     public init(title string: String, action selector: Selector?, keyEquivalent charCode: String) {
-        AtomicKitPending.note("NSMenuItem.init(title:action:keyEquivalent:)")
         title = string
         action = nil
         keyEquivalent = charCode
         isEnabled = true
         tag = 0
         submenu = nil
-        pendingSelectorAction = selector
+        selectorAction = selector
     }
     #endif
 }
@@ -268,7 +270,10 @@ open class NSMenu: @unchecked Sendable {
     public var title: String
     public private(set) var items: [NSMenuItem] = []
     #if !canImport(AppKit)
-    weak var pendingDelegate: (any NSMenuDelegate)?
+    weak var menuDelegate: (any NSMenuDelegate)?
+
+    /// Whether the menu determines which commands are enabled before presenting them.
+    public var autoenablesItems = true
     #endif
 
     public init(title: String = "") {
@@ -297,8 +302,9 @@ open class NSMenu: @unchecked Sendable {
     public func popUp(positioning item: NSMenuItem? = nil, at location: NSPoint, in view: NSView) {
         #if canImport(WinSDK)
         guard let window = view.window else { return }
-        let origin = view.frame.origin
-        WindowsMenu.popUp(items.map(\.windowsItem), at: NSPoint(x: origin.x + location.x, y: origin.y + location.y),
+        let zero = view.actionLocation(fromWindow: .zero)
+        let entries = windowsItems(contextView: view)
+        WindowsMenu.popUp(entries, at: NSPoint(x: location.x - zero.x, y: location.y - zero.y),
                           over: item.flatMap { item in items.firstIndex { $0 === item } }, in: window)
         #endif
     }

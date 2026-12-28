@@ -16,6 +16,8 @@ public struct WindowsMenuItem {
     /// The keys that press it, as they are shown.
     public var keys = ""
     public var submenu: [WindowsMenuItem]?
+    fileprivate var submenuProvider: (@MainActor () -> [WindowsMenuItem])?
+    fileprivate var hasSubmenu: Bool { submenu != nil || submenuProvider != nil }
     public var action: () -> Void
 
     public init(title: String, action: @escaping () -> Void = {}) {
@@ -96,7 +98,7 @@ public struct WindowsMenuItem {
         }
         let widest = items.indices.map { max(titles[$0]?.size.width ?? 0, subtitles[$0]?.size.width ?? 0) }.max() ?? 0
         let shortcuts = keys.map { $0?.size.width ?? 0 }.max() ?? 0
-        let arrow = items.contains { $0.submenu != nil } ? 18.0 : 0
+        let arrow = items.contains(where: \.hasSubmenu) ? 18.0 : 0
         size = NSSize(width: max(minimumWidth, (titleStart + widest + (shortcuts > 0 ? 24 + shortcuts : 0) + arrow + 18).rounded(.up)), height: y + Self.padding)
     }
 
@@ -209,7 +211,7 @@ public struct WindowsMenuItem {
             case .on: painter.lines([(12, middle + 0.5), (15, middle + 4), (20.5, middle - 4)], width: 1.6, ink)
             case .mixed: painter.lines([(12, middle), (20, middle)], width: 1.6, ink)
             }
-            if item.submenu != nil {
+            if item.hasSubmenu {
                 let x = size.width - 15
                 painter.lines([(x - 2, middle - 4), (x + 2, middle), (x - 2, middle + 4)], width: 1.5, ink)
             }
@@ -232,7 +234,7 @@ public struct WindowsMenuItem {
     private func openChild(_ index: Int) {
         guard child?.index != index else { return }
         closeChild()
-        guard let entries = items[index].submenu, !entries.isEmpty else { return }
+        guard let entries = items[index].submenuProvider?() ?? items[index].submenu, !entries.isEmpty else { return }
         let menu = WindowsMenu(entries, owner: owner, isDark: isDark, fontSize: fontSize)
         if menu.open(x: origin.x + size.width - 4, y: origin.y + tops[index] - Self.padding, around: self) { child = (index, menu) }
     }
@@ -274,7 +276,8 @@ public struct WindowsMenuItem {
     }
 
     private func press(_ index: Int, root: WindowsMenu) {
-        guard items[index].submenu == nil else { return openChild(index) }
+        guard items[index].isChoosable else { return }
+        guard !items[index].hasSubmenu else { return openChild(index) }
         root.chosen = items[index].action
         root.isOpen = false
     }
@@ -308,13 +311,25 @@ public struct WindowsMenuItem {
     }
 }
 
-extension NSMenuItem {
-    /// The item as the menus of Windows draw it.
-    var windowsItem: WindowsMenuItem {
-        var item = WindowsMenuItem(title: title, action: action ?? {})
-        item.isEnabled = isEnabled
-        item.submenu = submenu?.items.map(\.windowsItem)
-        return item
+extension NSMenu {
+    /// Prepares this menu just before the backend presents it.
+    @MainActor
+    func windowsItems(contextView: NSView) -> [WindowsMenuItem] {
+        update(contextView: contextView)
+        return items.map { item in
+            var entry = WindowsMenuItem(title: item.title) { [weak self, weak item, weak contextView] in
+                guard let self, let item else { return }
+                self.performAction(for: item, contextView: contextView)
+            }
+            entry.isEnabled = item.isEnabled
+            if let submenu = item.submenu {
+                entry.submenuProvider = { [weak contextView] in
+                    guard let contextView else { return [] }
+                    return submenu.windowsItems(contextView: contextView)
+                }
+            }
+            return entry
+        }
     }
 }
 #endif

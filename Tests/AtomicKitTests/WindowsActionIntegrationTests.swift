@@ -58,6 +58,59 @@ struct WindowsActionIntegrationTests {
         app.unregisterAction(selector, from: container)
     }
 
+    @Test func menuUpdatesAndDispatchesToTheValidatedTarget() {
+        final class Target: NSMenuItemValidation, NSUserInterfaceValidations {
+            var enabled = false
+            var validationCalls = 0
+
+            func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+                validationCalls += 1
+                return enabled
+            }
+
+            func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+                Issue.record("Menu-specific validation has precedence")
+                return false
+            }
+        }
+
+        let app = NSApplication.shared
+        let action = Selector("save:")
+        let target = Target()
+        let item = NSMenuItem(title: "Save", action: action, keyEquivalent: "")
+        item.target = target
+        let menu = NSMenu()
+        menu.addItem(item)
+        let missing = NSMenuItem(title: "Missing", action: Selector("missing:"), keyEquivalent: "")
+        missing.target = target
+        menu.addItem(missing)
+        let closure = NSMenuItem(title: "Local") {}
+        menu.addItem(closure)
+
+        var received: NSMenuItem?
+        app.registerAction(action, on: target) { _, sender in received = sender as? NSMenuItem }
+        defer { app.unregisterAction(action, from: target) }
+
+        menu.update()
+        #expect(!item.isEnabled)
+        #expect(!missing.isEnabled)
+        #expect(closure.isEnabled)
+        menu.performActionForItem(at: 0)
+        #expect(received == nil)
+
+        target.enabled = true
+        menu.update()
+        #expect(item.isEnabled)
+        menu.performActionForItem(at: 0)
+        #expect(received === item)
+
+        menu.autoenablesItems = false
+        target.enabled = false
+        menu.update()
+        #expect(item.isEnabled)
+        #expect(target.validationCalls == 2)
+    }
+
     @Test func gestureSendsRecognizedStatesToItsTarget() async {
         final class Target {}
         let target = Target()
