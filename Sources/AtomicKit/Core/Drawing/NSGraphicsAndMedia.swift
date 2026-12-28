@@ -85,6 +85,7 @@ public final class NSImage: @unchecked Sendable {
     #if canImport(AppKit)
     public let nativeImage: AppKit.NSImage?
     #else
+    var systemSymbolName: String?
     /// The pixels, from the top: red, green, blue and alpha of each, not premultiplied.
     public private(set) var pixels: [UInt8] = []
     public private(set) var pixelsWide = 0
@@ -160,7 +161,14 @@ public final class NSImage: @unchecked Sendable {
         self.nativeImage = found
         self.size = NSSize(width: Double(found.size.width), height: Double(found.size.height))
         #else
+        guard let pixels = WindowsSystemSymbols.rasterize(name, size: pointSize, weight: weight, color: color) else { return nil }
+        let side = max(1, Int(pointSize.rounded(.up)))
         self.size = NSSize(width: pointSize, height: pointSize)
+        self.pixels = pixels
+        self.pixelsWide = side
+        self.pixelsHigh = side
+        self.isTemplate = color == nil
+        self.systemSymbolName = name
         #endif
     }
 
