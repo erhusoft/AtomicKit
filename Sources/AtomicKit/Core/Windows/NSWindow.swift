@@ -1281,7 +1281,8 @@ open class NSWindow: NSResponder {
         case UINT(WM_ACTIVATE):
             if wParam & 0xFFFF == WPARAM(WA_INACTIVE) {
                 window.resignedForPopovers(to: HWND(bitPattern: Int(lParam)))
-            } else if !window.isNonActivatingPanel && !window.isPopoverWindow {
+            } else if window.isVisible, window.backend == nil,
+                      !window.isNonActivatingPanel, !window.isPopoverWindow {
                 window.makeKey()
             }
             InvalidateRect(hwnd, nil, false)
