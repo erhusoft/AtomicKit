@@ -14,7 +14,7 @@ import WinSDK
     static let expandedBottomHeight = 36.0
     static let expandedHeight = expandedTopHeight + expandedBottomHeight
     /// Where the items of the first column begin, after the traffic light buttons (single-row styles).
-    static let leading = 78.0
+    static let leading = 84.0
     /// Between two items, after a divider, and before the end of the window.
     static let spacing = 8.0, padding = 12.0
     /// The width of a fixed space.
@@ -329,6 +329,15 @@ extension NSWindow {
         guard reservesTitlebar else { return 0 }
         let accessories = toolbarLayout.accessoryViews.reduce(0.0) { $0 + max(24.0, $1.frame.size.height) }
         return effectiveToolbarHeight + accessories
+    }
+
+    /// Left X coordinate of the first (close) traffic light circle.
+    var trafficLightX: Double {
+        guard showsToolbar || isTitlebarOverContent else { return 14.0 }
+        switch toolbarStyle {
+        case .expanded, .unifiedCompact: return 14.0
+        case .automatic, .unified, .preference: return 20.0
+        }
     }
 
     /// Top Y coordinate of the 13pt traffic light circles.

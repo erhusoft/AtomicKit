@@ -108,26 +108,28 @@ extension NSWindow {
     /// The three macOS-style traffic light buttons on the leading edge of the title bar.
     func paintTrafficLights(in target: any D2DRenderTargetBackend) {
         let isDark = isDark
+        let x0 = trafficLightX
         let y = trafficLightY
         let stripH = trafficLightStripHeight
-        painter.paint(target, size: NSSize(width: 76, height: stripH)) {
+        painter.paint(target, size: NSSize(width: x0 + 64, height: stripH)) {
             let isLit = isActive || isTrafficLightHovered, off = WindowsPainter.Color(gray: isDark ? 0.33 : 0.82)
             let buttons: [(x: Double, color: WindowsPainter.Color, isShown: Bool)] = [
-                (12, .init(1, 0.373, 0.341), styleMask.contains(.closable)),
-                (32, .init(0.996, 0.737, 0.18), styleMask.contains(.miniaturizable)),
-                (52, .init(0.157, 0.788, 0.251), styleMask.contains(.resizable)),
+                (x0, .init(1, 0.373, 0.341), styleMask.contains(.closable)),
+                (x0 + 20, .init(0.996, 0.737, 0.18), styleMask.contains(.miniaturizable)),
+                (x0 + 40, .init(0.157, 0.788, 0.251), styleMask.contains(.resizable)),
             ]
             for button in buttons {
                 painter.fill(x: button.x + 0.5, y: y, width: 13, height: 13, radius: 6.5, isLit && button.isShown ? button.color : off)
             }
             if isTrafficLightHovered {
                 let ink = WindowsPainter.Color(gray: 0, 0.55)
+                let dx = x0 - 12.0
                 let dy = y - 12.5
-                painter.lines([(16.6, 16.6 + dy), (21.4, 21.4 + dy)], width: 1.3, ink)
-                painter.lines([(21.4, 16.6 + dy), (16.6, 21.4 + dy)], width: 1.3, ink)
-                painter.lines([(35.8, 19 + dy), (42.2, 19 + dy)], width: 1.4, ink)
-                painter.lines([(56.2, 16.2 + dy), (60.4, 16.2 + dy), (56.2, 20.4 + dy)], width: nil, ink)
-                painter.lines([(61.8, 21.8 + dy), (57.6, 21.8 + dy), (61.8, 17.6 + dy)], width: nil, ink)
+                painter.lines([(16.6 + dx, 16.6 + dy), (21.4 + dx, 21.4 + dy)], width: 1.3, ink)
+                painter.lines([(21.4 + dx, 16.6 + dy), (16.6 + dx, 21.4 + dy)], width: 1.3, ink)
+                painter.lines([(35.8 + dx, 19 + dy), (42.2 + dx, 19 + dy)], width: 1.4, ink)
+                painter.lines([(56.2 + dx, 16.2 + dy), (60.4 + dx, 16.2 + dy), (56.2 + dx, 20.4 + dy)], width: nil, ink)
+                painter.lines([(61.8 + dx, 21.8 + dy), (57.6 + dx, 21.8 + dy), (61.8 + dx, 17.6 + dy)], width: nil, ink)
             }
         }
     }

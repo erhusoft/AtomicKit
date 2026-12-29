@@ -934,9 +934,11 @@ open class NSWindow: NSResponder {
 
         #if canImport(WinSDK)
         let barHeight = (backend == nil && hasOwnTitlebar) ? effectiveToolbarHeight : 38.0
+        let btnLeft = (backend == nil && hasOwnTitlebar) ? trafficLightX : 14.0
         let btnTop = (backend == nil && hasOwnTitlebar) ? (trafficLightY - 0.5) : 12.0
         #else
         let barHeight = 38.0
+        let btnLeft = 14.0
         let btnTop = 12.0
         #endif
         return NSWindow.chromeHitTestResult(
@@ -946,7 +948,8 @@ open class NSWindow: NSResponder {
             height: frame.size.height,
             isMaximized: isMaximized,
             titlebarHeight: barHeight,
-            trafficLightTop: btnTop
+            trafficLightTop: btnTop,
+            trafficLightLeft: btnLeft
         )
     }
 
@@ -959,7 +962,8 @@ open class NSWindow: NSResponder {
         height: Double,
         isMaximized: Bool,
         titlebarHeight: Double = 38.0,
-        trafficLightTop: Double = 12.0
+        trafficLightTop: Double = 12.0,
+        trafficLightLeft: Double = 14.0
     ) -> NSWindowHitTestResult {
         let resizeBorderWidth: Double = 5.0
 
@@ -981,15 +985,14 @@ open class NSWindow: NSResponder {
         }
 
         if localY <= titlebarHeight {
-            // Traffic light buttons (Close: 12..26, Min: 32..46, Zoom: 52..66) are client area.
             let btnTop = trafficLightTop
             let btnBottom = trafficLightTop + 14.0
             if localY >= btnTop && localY <= btnBottom {
-                if localX >= 12.0 && localX <= 26.0 {
+                if localX >= trafficLightLeft && localX <= trafficLightLeft + 14.0 {
                     return .client
-                } else if localX >= 32.0 && localX <= 46.0 {
+                } else if localX >= trafficLightLeft + 20.0 && localX <= trafficLightLeft + 34.0 {
                     return .client
-                } else if localX >= 52.0 && localX <= 66.0 {
+                } else if localX >= trafficLightLeft + 40.0 && localX <= trafficLightLeft + 54.0 {
                     return .client
                 }
             }
@@ -1147,7 +1150,39 @@ open class NSWindow: NSResponder {
         case UINT(WM_NCLBUTTONDOWN), UINT(WM_NCRBUTTONDOWN):
             // Pressed on the title bar or the edges.
             window.pressedForPopovers(at: nil)
+            if uMsg == UINT(WM_NCLBUTTONDOWN) && wParam == WPARAM(HTMAXBUTTON) {
+                return 0
+            }
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_NCLBUTTONUP):
+            if wParam == WPARAM(HTMAXBUTTON) {
+                if window.styleMask.contains(.resizable) { window.zoom(nil) }
+                return 0
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_NCMOUSEMOVE):
+            let isMaxHover = window.hasOwnTitlebar && wParam == WPARAM(HTMAXBUTTON)
+            if window.isTrafficLightHovered != isMaxHover {
+                window.isTrafficLightHovered = isMaxHover
+                InvalidateRect(hwnd, nil, false)
+            }
+            if isMaxHover {
+                var track = TRACKMOUSEEVENT()
+                track.cbSize = DWORD(MemoryLayout<TRACKMOUSEEVENT>.size)
+                track.dwFlags = DWORD(TME_LEAVE | TME_NONCLIENT)
+                track.hwndTrack = hwnd
+                _ = TrackMouseEvent(&track)
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
+        case UINT(WM_NCMOUSELEAVE):
+            if window.isTrafficLightHovered {
+                window.isTrafficLightHovered = false
+                InvalidateRect(hwnd, nil, false)
+            }
+            return 0
 
         case UINT(WM_NCRBUTTONUP) where wParam == WPARAM(HTCAPTION):
             // The title bar does not open the window menu of Windows.
@@ -1175,8 +1210,15 @@ open class NSWindow: NSResponder {
                 let clientPoint = NSPoint(x: Double(screenX) - window.frame.origin.x, y: Double(screenY) - window.frame.origin.y)
                 #endif
 
-                // Si el cursor está sobre la zona de los semáforos, SIEMPRE devolver HTCLIENT para que lleguen los clicks normales
-                if window.hasOwnTitlebar && clientPoint.y <= window.trafficLightStripHeight && clientPoint.x <= 72.0 {
+                // Expose the green zoom button as HTMAXBUTTON so Windows 11 shows its native Snap Layouts flyout.
+                let tlX = window.trafficLightX
+                let tlTop = window.trafficLightY - 0.5
+                if window.hasOwnTitlebar && window.styleMask.contains(.resizable)
+                    && clientPoint.y >= tlTop && clientPoint.y <= tlTop + 14.0
+                    && clientPoint.x >= tlX + 40.0 && clientPoint.x <= tlX + 54.0 {
+                    return LRESULT(HTMAXBUTTON)
+                }
+                if window.hasOwnTitlebar && clientPoint.y <= window.trafficLightStripHeight && clientPoint.x <= tlX + 60.0 {
                     return LRESULT(HTCLIENT)
                 }
 
@@ -1213,7 +1255,7 @@ open class NSWindow: NSResponder {
             let x = Double(Int16(truncatingIfNeeded: lParam & 0xFFFF))
             let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
             // Si el doble click es en la barra de título (pero fuera de los semáforos), alternar zoom/maximizar
-            let inTrafficLights = y <= window.trafficLightStripHeight && x <= 72.0
+            let inTrafficLights = y <= window.trafficLightStripHeight && x <= window.trafficLightX + 60.0
             if window.hasOwnTitlebar && y <= window.effectiveToolbarHeight && !inTrafficLights && window.toolbarView(at: NSPoint(x: x, y: y)) == nil {
                 window.zoom(nil)
                 return 0
@@ -1229,15 +1271,16 @@ open class NSWindow: NSResponder {
             let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
 
             // Check if clicking on macOS traffic light buttons (Diameter: 14)
+            let tlX = window.trafficLightX
             let tlTop = window.trafficLightY - 0.5
             if window.hasOwnTitlebar && y >= tlTop && y <= tlTop + 14.0 {
-                if x >= 12.0 && x <= 26.0 {
+                if x >= tlX && x <= tlX + 14.0 {
                     if window.styleMask.contains(.closable) { window.close() }
                     return 0
-                } else if x >= 32.0 && x <= 46.0 {
+                } else if x >= tlX + 20.0 && x <= tlX + 34.0 {
                     if window.styleMask.contains(.miniaturizable) { window.miniaturize(nil) }
                     return 0
-                } else if x >= 52.0 && x <= 66.0 {
+                } else if x >= tlX + 40.0 && x <= tlX + 54.0 {
                     if window.styleMask.contains(.resizable) { window.zoom(nil) }
                     return 0
                 }
@@ -1336,8 +1379,9 @@ open class NSWindow: NSResponder {
             let y = Double(Int16(truncatingIfNeeded: (lParam >> 16) & 0xFFFF))
 
             // Check traffic light hover area
+            let tlX = window.trafficLightX
             let wasHovered = window.isTrafficLightHovered
-            let isHovered = window.hasOwnTitlebar && (y <= window.trafficLightStripHeight && x <= 72.0 && x >= 8.0)
+            let isHovered = window.hasOwnTitlebar && (y <= window.trafficLightStripHeight && x <= tlX + 60.0 && x >= tlX - 4.0)
             if wasHovered != isHovered {
                 window.isTrafficLightHovered = isHovered
                 #if canImport(WinSDK)
