@@ -3,9 +3,6 @@ import AtomicGraphics
 #if canImport(AppKit)
 import AppKit
 #endif
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 // MARK: - NSStatusItem & NSStatusBar
 
@@ -44,15 +41,9 @@ open class NSStatusItem {
     #if canImport(AppKit)
     fileprivate var nativeItem: AppKit.NSStatusItem?
     private var actionTarget: _StatusItemActionTarget?
-    #elseif canImport(WinSDK)
-    fileprivate struct WeakStatusItem { weak var item: NSStatusItem? }
-    fileprivate var trayHwnd: HWND?
-    fileprivate var trayID: UINT = 0
-    fileprivate static var nextTrayID: UINT = 1
-    fileprivate static var trayItems: [HWND: WeakStatusItem] = [:]
-    private static var trayClassRegistered = false
-    private static let trayClassName = Array("AtomicTrayMessageWindow".utf16) + [0]
-    private static let trayCallbackMessage = UINT(WM_APP + 1)
+    #else
+    /// The icon in the notification area that the backend made for the item.
+    fileprivate var trayIcon: (any NSStatusItemTrayIcon)?
     #endif
 
     public init(length: Double = NSStatusItem.variableLength, headless: Bool = false) {
@@ -72,8 +63,8 @@ open class NSStatusItem {
             self.nativeItem = item
             self.actionTarget = target
         }
-        #elseif canImport(WinSDK)
-        if !headless { installWindowsTrayIcon() }
+        #else
+        if !headless { trayIcon = NSStatusBar.backend?.makeTrayIcon(for: self) }
         #endif
     }
 
@@ -101,97 +92,24 @@ open class NSStatusItem {
             button.image = nil
             button.title = title
         }
-        #elseif canImport(WinSDK)
-        updateWindowsTrayTip()
+        #else
+        trayIcon?.update(title: title)
         #endif
     }
 
-    #if canImport(WinSDK)
-    private static func registerTrayClassIfNeeded() {
-        guard !trayClassRegistered else { return }
-        trayClassRegistered = true
-        trayClassName.withUnsafeBufferPointer { name in
-            var wc = WNDCLASSEXW()
-            wc.cbSize = UINT(MemoryLayout<WNDCLASSEXW>.size)
-            wc.lpfnWndProc = { hwnd, msg, wParam, lParam in
-                if msg == NSStatusItem.trayCallbackMessage, let hwnd {
-                    let event = UInt32(lParam & 0xFFFF)
-                    if event == UInt32(WM_LBUTTONUP) || event == UInt32(WM_RBUTTONUP) {
-                        MainActor.assumeIsolated { NSStatusItem.trayItems[hwnd]?.item?.onAction?() }
-                    }
-                    return 0
-                }
-                return DefWindowProcW(hwnd, msg, wParam, lParam)
-            }
-            wc.hInstance = GetModuleHandleW(nil)
-            wc.lpszClassName = name.baseAddress
-            RegisterClassExW(&wc)
-        }
-    }
-
-    private func installWindowsTrayIcon() {
-        Self.registerTrayClassIfNeeded()
-        let hInstance = GetModuleHandleW(nil)
-        let hwnd = Self.trayClassName.withUnsafeBufferPointer { name in
-            CreateWindowExW(0, name.baseAddress, nil, 0, 0, 0, 0, 0, HWND(bitPattern: -3) /* HWND_MESSAGE */, nil, hInstance, nil)
-        }
-        guard let hwnd else { return }
-        trayHwnd = hwnd
-        trayID = Self.nextTrayID
-        Self.nextTrayID &+= 1
-        Self.trayItems[hwnd] = WeakStatusItem(item: self)
-
-        var nid = NOTIFYICONDATAW()
-        nid.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
-        nid.hWnd = hwnd
-        nid.uID = trayID
-        nid.uFlags = UINT(NIF_MESSAGE | NIF_ICON | NIF_TIP)
-        nid.uCallbackMessage = Self.trayCallbackMessage
-        nid.hIcon = LoadIconW(nil, UnsafePointer<WCHAR>(bitPattern: 32512) /* IDI_APPLICATION */)
-        fillTrayTip(&nid, with: title)
-        Shell_NotifyIconW(DWORD(NIM_ADD), &nid)
-    }
-
-    private func updateWindowsTrayTip() {
-        guard let hwnd = trayHwnd else { return }
-        var nid = NOTIFYICONDATAW()
-        nid.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
-        nid.hWnd = hwnd
-        nid.uID = trayID
-        nid.uFlags = UINT(NIF_TIP)
-        fillTrayTip(&nid, with: title)
-        Shell_NotifyIconW(DWORD(NIM_MODIFY), &nid)
-    }
-
-    private func fillTrayTip(_ nid: inout NOTIFYICONDATAW, with text: String) {
-        let units = Array(text.utf16.prefix(127)) + [0]
-        withUnsafeMutableBytes(of: &nid.szTip) { raw in
-            let dst = raw.bindMemory(to: WCHAR.self)
-            for (i, u) in units.enumerated() where i < dst.count { dst[i] = u }
-        }
-    }
-
-    fileprivate func removeWindowsTrayIcon() {
-        guard let hwnd = trayHwnd else { return }
-        var nid = NOTIFYICONDATAW()
-        nid.cbSize = DWORD(MemoryLayout<NOTIFYICONDATAW>.size)
-        nid.hWnd = hwnd
-        nid.uID = trayID
-        Shell_NotifyIconW(DWORD(NIM_DELETE), &nid)
-        Self.trayItems[hwnd] = nil
-        trayHwnd = nil
-        DestroyWindow(hwnd)
+    #if !canImport(AppKit)
+    fileprivate func removeTrayIcon() {
+        trayIcon?.remove()
+        trayIcon = nil
     }
 
     isolated deinit {
-        removeWindowsTrayIcon()
+        trayIcon?.remove()
     }
 
     /// Screen cursor position when the tray icon was clicked, in top-left screen coordinates.
     public var windowsAnchorPoint: NSPoint {
-        var pt = POINT()
-        GetCursorPos(&pt)
-        return NSPoint(x: Double(pt.x), y: Double(pt.y))
+        NSStatusBar.backend?.cursorPoint ?? NSPoint(x: 0, y: 0)
     }
     #endif
 
@@ -247,12 +165,35 @@ open class NSStatusBar {
             AppKit.NSStatusBar.system.removeStatusItem(native)
             item.nativeItem = nil
         }
-        #elseif canImport(WinSDK)
-        item.removeWindowsTrayIcon()
+        #else
+        item.removeTrayIcon()
         #endif
         items.removeAll { $0 === item }
     }
 }
+
+#if !canImport(AppKit)
+/// The icon that the backend of a system shows for a status item, in the notification area on Windows. It calls
+/// the item's `onAction` when the user clicks it.
+@MainActor
+package protocol NSStatusItemTrayIcon: AnyObject {
+    func update(title: String)
+    func remove()
+}
+
+/// What shows status items on a system: the backend installs one.
+@MainActor
+package protocol NSStatusBarBackend: AnyObject {
+    func makeTrayIcon(for item: NSStatusItem) -> (any NSStatusItemTrayIcon)?
+    /// Where the cursor is on the screen, in top-left screen coordinates.
+    var cursorPoint: NSPoint { get }
+}
+
+extension NSStatusBar {
+    /// The backend of the system that shows status items.
+    package static var backend: (any NSStatusBarBackend)?
+}
+#endif
 
 // MARK: - NSPopover
 

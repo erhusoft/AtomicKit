@@ -14,5 +14,6 @@ package enum Win32Backend {
         NSAlert.presenter = Win32AlertPresenter()
         NSSavePanel.presenter = Win32FilePanelPresenter()
         NSWorkspace.opener = Win32WorkspaceOpener()
+        NSStatusBar.backend = Win32StatusBarBackend()
     }
 }
