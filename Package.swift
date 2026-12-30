@@ -27,12 +27,10 @@ let windowsTargets: [Target] = [
         path: "Sources/AtomicKitWin32"
     ),
 ]
-let windowsDependencies: [Target.Dependency] = ["CAtomicKitWin"]
 let windowsBackend: [Target.Dependency] = ["AtomicKitWin32"]
 let windowsProducts: [Product] = [.library(name: "CAtomicKitWin", targets: ["CAtomicKitWin"])]
 #else
 let windowsTargets: [Target] = []
-let windowsDependencies: [Target.Dependency] = []
 let windowsBackend: [Target.Dependency] = []
 let windowsProducts: [Product] = []
 #endif
@@ -52,15 +50,15 @@ let package = Package(
         .package(path: "../AtomicText"),
     ],
     targets: windowsTargets + [
-        // Las clases NS* propias y sus backends. En Windows es lo que AtomicKit reexporta; en macOS sigue
-        // reexportándose de forma provisional hasta que AtomicKit sea AppKit (K6).
+        // Las clases NS* propias, sin nada del sistema: lo de Windows está en AtomicKitWin32, que se instala con
+        // AtomicKitBackend.install(). En macOS se reexporta de forma provisional hasta que AtomicKit sea AppKit (K6).
         .target(
             name: "AtomicKitPortable",
             dependencies: [
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicText", package: "AtomicText"),
-            ] + windowsDependencies,
-            path: "Sources/AtomicKit",
+            ],
+            path: "Sources/AtomicKitPortable",
             swiftSettings: [
                 .define("STANDALONE")
             ]
