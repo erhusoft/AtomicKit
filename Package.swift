@@ -37,7 +37,11 @@ let package = Package(
     name: "AtomicKit",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "AtomicKit", targets: ["AtomicKit"]),
+        // AtomicKitPortable va en el producto, aunque nadie fuera lo importe: quien depende de AtomicKit queda así
+        // dependiendo también de él, y su compilación incremental se rehace cuando cambia una clase de Portable. Con solo
+        // la fachada, que no cambia, los archivos que la importan no se recompilan y se quedan con la disposición vieja
+        // de las clases (campos y tabla de métodos), y el binario revienta.
+        .library(name: "AtomicKit", targets: ["AtomicKit", "AtomicKitPortable"]),
     ] + windowsProducts,
     dependencies: [
         .package(path: "../AtomicGraphics"),
