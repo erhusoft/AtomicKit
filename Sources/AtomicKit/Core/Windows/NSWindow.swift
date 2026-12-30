@@ -399,7 +399,7 @@ open class NSWindow: NSResponder {
     #endif
 
     /// Optional backend that receives the surface operations. When set, the window does not touch any native window.
-    public var backend: WindowBackend?
+    package var backend: WindowBackend?
 
     private var nativeWindowDragRequested = false
 

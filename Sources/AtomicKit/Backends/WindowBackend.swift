@@ -5,7 +5,7 @@ import AtomicGraphics
 ///
 /// A window that has a backend uses it instead of the native window code, so the window logic can run on any platform
 /// (for example a headless backend in tests) without creating an `HWND` or an `NSWindow`.
-public protocol WindowBackend: AnyObject {
+package protocol WindowBackend: AnyObject {
     /// Shows the window on screen.
     func present()
     /// Releases the surface and closes the window.
