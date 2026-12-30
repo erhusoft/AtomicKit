@@ -1,7 +1,8 @@
 #if !canImport(AppKit)
 import Testing
 import WinSDK
-@testable import AtomicKit
+@testable import AtomicKitPortable
+import AtomicKit
 
 /// A window that is asked for deferred, as on the Mac, gets no window of the system until the one who asks makes it:
 /// a panel that does not activate has to be one before there is a window, or it would have the one of a plain

@@ -1,6 +1,7 @@
 #if os(Windows)
 import Testing
-@testable import AtomicKit
+@testable import AtomicKitPortable
+import AtomicKit
 
 @Suite struct WindowsSystemSymbolTests {
     @Test func systemSymbolsUseWindowsGlyphs() throws {

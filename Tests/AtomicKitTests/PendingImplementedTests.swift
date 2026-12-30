@@ -1,6 +1,7 @@
 import Testing
 import Foundation
-@testable import AtomicKit
+@testable import AtomicKitPortable
+import AtomicKit
 
 /// Las piezas de AppKit que AtomicKit implementa de verdad dentro de los cascarones.
 @Suite struct PendingImplementedTests {

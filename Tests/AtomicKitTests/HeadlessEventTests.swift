@@ -1,5 +1,6 @@
 import Testing
-@testable import AtomicKit
+@testable import AtomicKitPortable
+import AtomicKit
 @_spi(NativeWindowDrag) import AtomicKit
 import AtomicGraphics
 

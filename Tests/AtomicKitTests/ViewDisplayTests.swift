@@ -1,6 +1,7 @@
 import Testing
 import AtomicGraphics
-@testable import AtomicKit
+@testable import AtomicKitPortable
+import AtomicKit
 
 /// A view that fills its bounds with a color through `drawingContext`, as a view that draws by itself does. With
 /// `overflow` it fills past them, as a view that draws carelessly does.

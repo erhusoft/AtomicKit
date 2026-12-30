@@ -1,7 +1,8 @@
 #if !canImport(AppKit)
 import Testing
 import Dispatch
-@testable import AtomicKit
+@testable import AtomicKitPortable
+import AtomicKit
 
 @MainActor
 struct WindowsActionIntegrationTests {

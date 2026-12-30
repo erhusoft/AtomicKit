@@ -2,7 +2,8 @@
 import AppKit
 import Foundation
 import Testing
-@testable import AtomicKit
+@testable import AtomicKitPortable
+import AtomicKit
 
 /// The popover of the system opens on the same side whichever way the view counts its y, and its arrow points at
 /// the edge of the anchor that `SwiftUI.Popover.arrowEdge` names: over the anchor for an arrow to its top or for

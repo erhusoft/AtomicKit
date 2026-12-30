@@ -36,24 +36,33 @@ let package = Package(
         .package(path: "../AtomicText"),
     ],
     targets: windowsTargets + [
+        // Las clases NS* propias y sus backends. En Windows es lo que AtomicKit reexporta; en macOS sigue
+        // reexportándose de forma provisional hasta que AtomicKit sea AppKit (K6).
         .target(
-            name: "AtomicKit",
+            name: "AtomicKitPortable",
             dependencies: [
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicText", package: "AtomicText"),
             ] + windowsDependencies,
+            path: "Sources/AtomicKit",
             swiftSettings: [
                 .define("STANDALONE")
             ]
         ),
+        // Lo que usan AtomicCore y AtomicUI: el único sitio que decide qué se reexporta en cada sistema.
+        .target(
+            name: "AtomicKit",
+            dependencies: ["AtomicKitPortable"],
+            path: "Sources/AtomicKitFacade"
+        ),
         .testTarget(
             name: "AtomicKitNativeMacTests",
-            dependencies: ["AtomicKit"],
+            dependencies: ["AtomicKit", "AtomicKitPortable"],
             path: "Tests/AtomicKitNativeMacTests"
         ),
         .testTarget(
             name: "AtomicKitTests",
-            dependencies: ["AtomicKit"],
+            dependencies: ["AtomicKit", "AtomicKitPortable"],
             swiftSettings: [
                 .define("STANDALONE")
             ]
