@@ -1,5 +1,6 @@
 #if !canImport(AppKit)
 import Foundation
+import AtomicGraphics
 
 /// Una vista traslúcida que difumina lo que hay detrás de la ventana
 /// (`AppKit.NSVisualEffectView`).
@@ -66,6 +67,36 @@ open class NSVisualEffectView: NSView {
     /// Creates the visual effect view in `frame` (`AppKit.NSVisualEffectView.init(frame:)`).
     public override init(frame: NSRect) {
         super.init(frame: frame)
+    }
+
+    open override func draw(_ dirtyRect: NSRect) {
+        #if canImport(WinSDK)
+        guard let window, let target = window.renderTarget as? D2DNativeRenderTarget else { return }
+        let isDark = window.isDark
+        let isActive: Bool = switch state {
+        case .active: true
+        case .inactive: false
+        case .followsWindowActiveState: window.isKeyWindow
+        }
+        let fill: (r: Double, g: Double, b: Double, a: Double) = switch (material, isDark) {
+        case (.sidebar, true):      isActive ? (0.14, 0.14, 0.15, 0.86) : (0.16, 0.16, 0.17, 0.94)
+        case (.sidebar, false):     isActive ? (0.94, 0.94, 0.95, 0.86) : (0.96, 0.96, 0.97, 0.94)
+        case (.headerView, true):   (0.16, 0.16, 0.17, 0.92)
+        case (.headerView, false):  (0.96, 0.96, 0.97, 0.92)
+        case (.menu, true):         (0.15, 0.15, 0.16, 0.94)
+        case (.menu, false):        (0.97, 0.97, 0.98, 0.94)
+        case (.hudWindow, true):    (0.10, 0.10, 0.11, 0.82)
+        case (.hudWindow, false):   (0.92, 0.92, 0.94, 0.82)
+        case (.fullScreenUI, true): (0.08, 0.08, 0.09, 0.90)
+        case (.fullScreenUI, false):(0.95, 0.95, 0.96, 0.90)
+        case (.windowBackground, true):  (0.12, 0.12, 0.13, 1.0)
+        case (.windowBackground, false): (0.96, 0.96, 0.96, 1.0)
+        }
+        target.fillRectangle(
+            CGRect(x: dirtyRect.origin.x, y: dirtyRect.origin.y, width: dirtyRect.size.width, height: dirtyRect.size.height),
+            color: CGColor(red: fill.r, green: fill.g, blue: fill.b, alpha: fill.a)
+        )
+        #endif
     }
 }
 #endif

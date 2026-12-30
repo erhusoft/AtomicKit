@@ -1256,6 +1256,7 @@ open class NSWindow: NSResponder {
                 let tlX = window.trafficLightX
                 let tlTop = window.trafficLightY - 0.5
                 if window.hasOwnTitlebar && window.styleMask.contains(.resizable)
+                    && !window.isStandardButtonHidden(.zoomButton)
                     && clientPoint.y >= tlTop && clientPoint.y <= tlTop + 14.0
                     && clientPoint.x >= tlX + 40.0 && clientPoint.x <= tlX + 54.0 {
                     return LRESULT(HTMAXBUTTON)
@@ -1316,13 +1317,13 @@ open class NSWindow: NSResponder {
             let tlX = window.trafficLightX
             let tlTop = window.trafficLightY - 0.5
             if window.hasOwnTitlebar && y >= tlTop && y <= tlTop + 14.0 {
-                if x >= tlX && x <= tlX + 14.0 {
+                if x >= tlX && x <= tlX + 14.0 && !window.isStandardButtonHidden(.closeButton) {
                     if window.styleMask.contains(.closable) { window.close() }
                     return 0
-                } else if x >= tlX + 20.0 && x <= tlX + 34.0 {
+                } else if x >= tlX + 20.0 && x <= tlX + 34.0 && !window.isStandardButtonHidden(.miniaturizeButton) {
                     if window.styleMask.contains(.miniaturizable) { window.miniaturize(nil) }
                     return 0
-                } else if x >= tlX + 40.0 && x <= tlX + 54.0 {
+                } else if x >= tlX + 40.0 && x <= tlX + 54.0 && !window.isStandardButtonHidden(.zoomButton) {
                     if window.styleMask.contains(.resizable) { window.zoom(nil) }
                     return 0
                 }

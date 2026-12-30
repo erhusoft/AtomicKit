@@ -6,21 +6,37 @@ import WinSDK
 #endif
 
 extension NSWindow {
-    /// The opacity of the window, from 0 (invisible) to 1 (opaque): the fade of the sheets and alerts.
-    ///
-    /// - Note: Pending in AtomicKit: without a native window there is nothing to apply, and the value is kept for later reads.
+    /// The opacity of the window, from 0 (invisible) to 1 (opaque).
     public var alphaValue: AtomicGraphics.CGFloat {
         get { pendingAlphaValue }
         set {
-            pendingAlphaValue = max(0, min(1, newValue))
+            let target = max(0, min(1, newValue))
+            #if os(Windows)
+            if consumePendingAnimatorFlag() {
+                let context = NSAnimationContext.current
+                if context.duration > 0, hwnd != nil, isVisible {
+                    let start = pendingAlphaValue
+                    context.beginTimedAnimation()
+                    WindowsWindowAnimations.run(duration: context.duration) { [weak self] progress in
+                        guard let self else { return }
+                        self.pendingAlphaValue = start + (target - start) * progress
+                        self.applyWindowAlpha()
+                    } done: { [weak self] in
+                        self?.pendingAlphaValue = target
+                        self?.applyWindowAlpha()
+                        context.finishTimedAnimation()
+                    }
+                    return
+                }
+            }
+            #endif
+            pendingAlphaValue = target
             applyWindowAlpha()
         }
     }
 
     /// Applies the opacity to the native window: a value under 1 turns it into a layered window, so that Windows fades
     /// it with everything it shows, and 1 takes the style away again.
-    ///
-    /// - Note: Pending in AtomicKit: with a native window the opacity is applied at once.
     func applyWindowAlpha() {
         #if canImport(WinSDK)
         guard let hwnd else { return }
@@ -35,11 +51,19 @@ extension NSWindow {
         #endif
     }
 
-    /// Returns the proxy used to animate window property changes.
-    ///
-    /// - Note: Pending in AtomicKit: Returns the window so assignments can update stored state.
+    #if os(Windows)
+    @MainActor private static var animatedWindows: Set<ObjectIdentifier> = []
+
+    private func consumePendingAnimatorFlag() -> Bool {
+        Self.animatedWindows.remove(ObjectIdentifier(self)) != nil
+    }
+    #endif
+
+    /// Returns the proxy used to animate window property changes inside `NSAnimationContext.runAnimationGroup`.
     public func animator() -> Self {
-        AtomicKitPending.note("NSWindow.animator()")
+        #if os(Windows)
+        Self.animatedWindows.insert(ObjectIdentifier(self))
+        #endif
         return self
     }
 }

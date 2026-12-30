@@ -127,6 +127,10 @@ open class NSSavePanel: NSPanel {
 
     fileprivate func configureNativePanel(_ native: AppKit.NSSavePanel) {
         native.nameFieldStringValue = nameFieldStringValue
+        if let directoryURL { native.directoryURL = directoryURL }
+        if !title.isEmpty { native.title = title }
+        if let pendingPrompt, !pendingPrompt.isEmpty { native.prompt = pendingPrompt }
+        native.canCreateDirectories = pendingCanCreateDirectories
         #if canImport(UniformTypeIdentifiers)
         if !allowedContentTypes.isEmpty {
             native.allowedContentTypes = allowedContentTypes
@@ -144,7 +148,8 @@ open class NSSavePanel: NSPanel {
         for (i, unit) in nameFieldStringValue.utf16.prefix(buffer.count - 1).enumerated() { buffer[i] = unit }
         let filter = Array("All Files\0*.*\0\0".utf16)
         let initDir = directoryURL.map { Array($0.path.utf16) + [0] }
-        let titleBuf = title.isEmpty ? nil : Array(title.utf16) + [0]
+        let effectiveTitle = title.isEmpty ? (pendingPrompt ?? "") : title
+        let titleBuf = effectiveTitle.isEmpty ? nil : Array(effectiveTitle.utf16) + [0]
         let ok: Bool = buffer.withUnsafeMutableBufferPointer { bufPtr in
             filter.withUnsafeBufferPointer { filterPtr in
                 var ofn = OPENFILENAMEW()
@@ -153,7 +158,9 @@ open class NSSavePanel: NSPanel {
                 ofn.lpstrFilter = filterPtr.baseAddress
                 ofn.lpstrFile = bufPtr.baseAddress
                 ofn.nMaxFile = DWORD(bufPtr.count)
-                ofn.Flags = DWORD(OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR)
+                var flags = DWORD(OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR)
+                if !pendingCanCreateDirectories { flags |= DWORD(OFN_PATHMUSTEXIST) }
+                ofn.Flags = flags
                 if let initDir {
                     return initDir.withUnsafeBufferPointer { dirPtr in
                         ofn.lpstrInitialDir = dirPtr.baseAddress

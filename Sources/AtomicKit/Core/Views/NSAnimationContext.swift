@@ -24,6 +24,23 @@ open class NSAnimationContext: NSObject {
     /// The closure called when the group finishes.
     open var completionHandler: (() -> Void)?
 
+    /// Tracks in-flight timed animations scheduled within this group so `completionHandler` fires after they end.
+    var activeAnimations: Int = 0
+    private var groupEnded: Bool = false
+
+    func beginTimedAnimation() {
+        activeAnimations += 1
+    }
+
+    func finishTimedAnimation() {
+        activeAnimations = max(0, activeAnimations - 1)
+        if groupEnded, activeAnimations == 0 {
+            let handler = completionHandler
+            completionHandler = nil
+            handler?()
+        }
+    }
+
     /// Whether property changes may animate implicitly.
     open var allowsImplicitAnimation: Bool = false
 
@@ -41,12 +58,17 @@ open class NSAnimationContext: NSObject {
         groupStack.contexts.append(group)
     }
 
-    /// Closes the active animation group and invokes its completion handler.
+    /// Closes the active animation group and invokes its completion handler once any timed animations complete.
     open class func endGrouping() {
         let stack = groupStack
         guard stack.contexts.count > 1 else { return }
         let context = stack.contexts.removeLast()
-        context.completionHandler?()
+        context.groupEnded = true
+        if context.activeAnimations == 0 {
+            let handler = context.completionHandler
+            context.completionHandler = nil
+            handler?()
+        }
     }
 
     /// Applies changes inside a temporary animation group.
