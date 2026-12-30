@@ -9,7 +9,7 @@ public typealias NSAlert = AppKit.NSAlert
 /// A dialog that presents a message and lets the user choose a response (`AppKit.NSAlert`).
 ///
 /// The alert holds what it says and the buttons it offers; the backend of the system presents it. On Windows,
-/// AtomicKitWin32 presents it with the task dialog of the system once `AtomicKitBackend.install()` has run.
+/// AtomicKitWin32 presents it with the task dialog of the system.
 @MainActor
 open class NSAlert: NSObject {
     /// The severity of the message.

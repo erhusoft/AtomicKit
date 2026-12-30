@@ -2,7 +2,7 @@
 import AtomicKitPortable
 
 /// The backend of Windows for AtomicKitPortable: it hands to the portable classes the pieces that the system does.
-/// AtomicKit installs it through `AtomicKitBackend.install()`.
+/// It goes in by itself when the program loads (`BackendLoad.cpp` in CAtomicKitWin), so an app calls nothing for it.
 @MainActor
 package enum Win32Backend {
     private static var isInstalled = false
@@ -21,4 +21,10 @@ package enum Win32Backend {
         NSPopover.presenter = WindowsPopoverPresenter()
         NSEvent.cursorLocationSource = { WindowsApplicationPlatform.cursorLocation() }
     }
+}
+
+/// Called by the loader of CAtomicKitWin before main, on the thread of the program.
+@_cdecl("atkwin_backend_loaded")
+package func backendLoaded() {
+    MainActor.assumeIsolated { Win32Backend.install() }
 }

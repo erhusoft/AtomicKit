@@ -40,7 +40,6 @@ enum Desktop {
 /// It needs a desktop to draw on: with none, as in a session of services, there is nothing to read.
 @MainActor @Suite(.serialized, .enabled(if: Desktop.isPresent)) struct WindowDisplayTests {
     /// The windows of these tests are the ones of Windows, which come from its backend.
-    init() { AtomicKitBackend.install() }
 
 
     private let background = CGColor(red: 0, green: 0, blue: 1, alpha: 1)

@@ -76,7 +76,6 @@ struct AtomicKitTests {
     @Test
     @MainActor
     func testWindowWithDirect2DNativeRenderTarget() {
-        AtomicKitBackend.install()
         let window = AtomicKit.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 800, height: 600))
 
         #if os(Windows)
@@ -100,7 +99,6 @@ struct AtomicKitTests {
     @Test
     @MainActor
     func testWindowMaximizeAndRestoreCycle() {
-        AtomicKitBackend.install()
         #if os(Windows)
         let window = AtomicKit.NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
@@ -253,8 +251,7 @@ struct AtomicKitTests {
     @Test @MainActor
     func testNSPasteboardAndMIMETypes() {
         #if !canImport(Darwin) || STANDALONE
-        // On Windows the general pasteboard goes to the clipboard only with the backend in.
-        AtomicKitBackend.install()
+        // On Windows the general pasteboard goes to the clipboard, through the backend that went in when the tests loaded.
         let pboard = AtomicKit.NSPasteboard.general
         pboard.clearContents()
 

@@ -9,7 +9,6 @@ import AtomicKit
 /// window, which takes the foreground from the window it hangs from.
 @MainActor @Suite(.serialized) struct DeferredWindowTests {
     /// The windows of these tests are the ones of Windows, which come from its backend.
-    init() { AtomicKitBackend.install() }
 
     @Test func aDeferredWindowHasNoWindowOfTheSystemUntilItIsMade() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 40),

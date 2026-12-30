@@ -50,8 +50,8 @@ let package = Package(
         .package(path: "../AtomicText"),
     ],
     targets: windowsTargets + [
-        // Las clases NS* propias, sin nada del sistema: lo de Windows está en AtomicKitWin32, que se instala con
-        // AtomicKitBackend.install(). En macOS se reexporta de forma provisional hasta que AtomicKit sea AppKit (K6).
+        // Las clases NS* propias, sin nada del sistema: lo de Windows está en AtomicKitWin32, que se pone solo al
+        // cargar el programa. En macOS se reexporta de forma provisional hasta que AtomicKit sea AppKit (K6).
         .target(
             name: "AtomicKitPortable",
             dependencies: [

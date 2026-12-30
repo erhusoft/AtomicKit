@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the application asks of the system it runs on, on the systems where AtomicKit is not AppKit. The backend of the
-// system installs it (on Windows, `AtomicKitBackend.install()`); without one, the application runs headless.
+// system installs it (on Windows, AtomicKitWin32 when the program loads); without one, the application runs headless.
 #if !canImport(AppKit)
 import Foundation
 import AtomicGraphics
