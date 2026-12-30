@@ -262,6 +262,30 @@ open class NSWindow: NSResponder {
         }
     }
 
+    /// Whether the window keeps the app from quitting while it is shown, as the sheets and alerts that are not over yet.
+    public var preventsApplicationTerminationWhenModal: Bool = false
+
+    #if canImport(WinSDK)
+    private var _alphaValue: CGFloat = 1
+
+    /// How transparent the window is, from 0 (invisible) to 1 (opaque): the fade of the sheets and alerts.
+    public var alphaValue: CGFloat {
+        get { _alphaValue }
+        set {
+            _alphaValue = max(0, min(1, newValue))
+            guard let hwnd else { return }
+            let exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+            if _alphaValue >= 1 {
+                // Opaque again: the layered style would keep the window out of the DWM effects.
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle & ~LONG_PTR(WS_EX_LAYERED))
+            } else {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle | LONG_PTR(WS_EX_LAYERED))
+                SetLayeredWindowAttributes(hwnd, 0, BYTE(CGFloat(255) * _alphaValue), UINT(LWA_ALPHA))
+            }
+        }
+    }
+    #endif
+
     public var toolbar: NSToolbar? {
         get {
             #if canImport(AppKit)

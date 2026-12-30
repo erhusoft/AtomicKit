@@ -26,9 +26,10 @@ extension NSWindow {
     var isSheetWindow: Bool { styleMask.contains(.docModalWindow) }
 
     /// Shows `sheet` hanging from the top of the content of this window, which takes no input while it is there. As on the
-    /// Mac, the sheet goes with the window when it moves.
+    /// Mac, the sheet goes with the window when it moves. If a sheet is still over the window, it goes away at once.
     public func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
-        guard attachedSheet == nil, let hwnd, let sheetHwnd = sheet.hwnd else { return }
+        if let current = attachedSheet { endSheetImmediately(current) }
+        guard let hwnd, let sheetHwnd = sheet.hwnd else { return }
         WindowsSheets.sheets[ObjectIdentifier(self)] = sheet
         WindowsSheets.parents[ObjectIdentifier(sheet)] = self
         if let handler { WindowsSheets.handlers[ObjectIdentifier(sheet)] = handler }
@@ -41,6 +42,15 @@ extension NSWindow {
         InvalidateRect(hwnd, nil, false)
         UpdateWindow(hwnd)
         sheet.makeKeyAndOrderFront(nil)
+    }
+
+    /// Takes a sheet off this window at once, without its ending animation: when another one takes its place.
+    private func endSheetImmediately(_ sheet: NSWindow) {
+        WindowsSheets.sheets[ObjectIdentifier(self)] = nil
+        WindowsSheets.parents[ObjectIdentifier(sheet)] = nil
+        let handler = WindowsSheets.handlers.removeValue(forKey: ObjectIdentifier(sheet))
+        sheet.orderOut(nil)
+        handler?(.cancel)
     }
 
     /// Takes `sheet` off this window, which takes input again, and tells whoever began it.
@@ -122,6 +132,87 @@ extension NSWindow {
                 InvalidateRect(parentHwnd, nil, false)
             }
         }
+    }
+
+    /// Brings the window in: from `fadeFrom` transparency, at `scaleFrom` of its size around the middle of its place,
+    /// and `offsetY` points above it, to its full size and opacity, easing out.
+    public func animateIn(fadeFrom: CGFloat = 0, scaleFrom: CGFloat = 1, offsetY: CGFloat = 0,
+                          duration: TimeInterval = 0.17) {
+        guard let hwnd, isVisible else { return }
+        let final = screenFrame
+        alphaValue = fadeFrom
+        WindowsWindowAnimations.run(duration: duration) { progress in
+            let scale = scaleFrom + (1 - scaleFrom) * progress
+            let width = max(1, final.width * scale), height = max(1, final.height * scale)
+            // y goes down as in Windows: above the final place is a smaller y, and it slides down to it.
+            let y = final.midY - offsetY * (1 - progress) - height / 2
+            SetWindowPos(hwnd, nil, Int32((final.midX - width / 2).rounded()), Int32(y.rounded()),
+                         Int32(width.rounded()), Int32(height.rounded()), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+            self.alphaValue = fadeFrom + (1 - fadeFrom) * progress
+        } done: {
+            self.alphaValue = 1
+            SetWindowPos(hwnd, nil, Int32(final.origin.x.rounded()), Int32(final.origin.y.rounded()),
+                         Int32(final.width.rounded()), Int32(final.height.rounded()), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+        }
+    }
+
+    /// Takes the window out: fades it away while it scales down to `scaleTo` around the middle of its place, easing in;
+    /// hides it when it ends, and calls `done`.
+    public func animateOut(scaleTo: CGFloat = 1, duration: TimeInterval = 0.15, done: @escaping () -> Void = {}) {
+        guard let hwnd, isVisible else {
+            done()
+            return
+        }
+        let initial = screenFrame
+        WindowsWindowAnimations.run(easeOut: false, duration: duration) { progress in
+            let scale = 1 + (scaleTo - 1) * progress
+            let width = max(1, initial.width * scale), height = max(1, initial.height * scale)
+            SetWindowPos(hwnd, nil, Int32((initial.midX - width / 2).rounded()), Int32((initial.midY - height / 2).rounded()),
+                         Int32(width.rounded()), Int32(height.rounded()), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+            self.alphaValue = 1 - progress
+        } done: {
+            self.orderOut(nil)
+            self.alphaValue = 1
+            SetWindowPos(hwnd, nil, Int32(initial.origin.x.rounded()), Int32(initial.origin.y.rounded()),
+                         Int32(initial.width.rounded()), Int32(initial.height.rounded()), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+            done()
+        }
+    }
+}
+
+/// How an animation moves from the beginning to its end.
+@MainActor enum WindowsWindowAnimationEasing {
+    /// Starts slow and finishes fast: what comes in.
+    case easeOut
+    /// Starts fast and finishes slow: what goes away.
+    case easeIn
+}
+
+/// The timed changes of the windows: it looks at how far the animation goes at each tick of the screen, on the main
+/// thread.
+@MainActor enum WindowsWindowAnimations {
+    /// Runs `step` with the progress of `duration`, from 0 to 1, eased as asked, and calls `done` when it ends.
+    static func run(easeOut: Bool = true, duration: TimeInterval, step: @escaping (Double) -> Void,
+                    done: @escaping () -> Void) {
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        let start = DispatchTime.now().uptimeNanoseconds
+        let total = UInt64(max(0, duration) * 1_000_000_000)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(16))
+        timer.setEventHandler {
+            MainActor.assumeIsolated {
+                var progress = total == 0 ? 1.0 : Double(DispatchTime.now().uptimeNanoseconds &- start) / Double(total)
+                if progress >= 1 {
+                    timer.cancel()
+                    step(1)
+                    done()
+                } else {
+                    // Cubic ease: fast at one end and slow at the other.
+                    let eased = easeOut ? 1 - (1 - progress) * (1 - progress) * (1 - progress) : progress * progress * progress
+                    step(eased)
+                }
+            }
+        }
+        timer.resume()
     }
 }
 #endif
