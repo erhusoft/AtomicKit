@@ -33,6 +33,32 @@ extension NSMenu {
     }
 
     /// Invokes the action for an enabled command at the given index.
+    /// Runs the item of this menu, or of the menus under it, whose key equivalent is the key of `event`, and says
+    /// whether there was one (`AppKit.NSMenu.performKeyEquivalent(with:)`). The menus are brought up to date first, so
+    /// a delegate can fill them; a disabled item leaves the key to others.
+    @MainActor
+    public func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard event.type == .keyDown, let typed = event.charactersIgnoringModifiers?.lowercased(), !typed.isEmpty else { return false }
+        update()
+        let relevant: NSEventModifierFlags = [.command, .shift, .option, .control]
+        let held = event.modifierFlags.intersection(relevant)
+        for item in items {
+            if let submenu = item.submenu {
+                if submenu.performKeyEquivalent(with: event) { return true }
+                continue
+            }
+            let key = item.keyEquivalent
+            guard !key.isEmpty, key.lowercased() == typed else { continue }
+            var wanted = item.keyEquivalentModifierMask.intersection(relevant)
+            // A capital letter asks for Shift, as in AppKit.
+            if key != key.lowercased() { wanted.insert(.shift) }
+            guard held == wanted, item.isEnabled else { continue }
+            performAction(for: item, contextView: nil)
+            return true
+        }
+        return false
+    }
+
     @MainActor
     public func performActionForItem(at index: Int) {
         guard items.indices.contains(index) else { return }
