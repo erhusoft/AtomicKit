@@ -8,6 +8,9 @@ import AtomicKit
 /// a panel that does not activate has to be one before there is a window, or it would have the one of a plain
 /// window, which takes the foreground from the window it hangs from.
 @MainActor @Suite(.serialized) struct DeferredWindowTests {
+    /// The windows of these tests are the ones of Windows, which come from its backend.
+    init() { AtomicKitBackend.install() }
+
     @Test func aDeferredWindowHasNoWindowOfTheSystemUntilItIsMade() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 40),
                               styleMask: [.borderless], backing: .buffered, defer: true)
