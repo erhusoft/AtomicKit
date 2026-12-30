@@ -69,6 +69,18 @@ constexpr uint32_t ATKWIN_UIA_INVOKE = 0x8000 + 0x1A1;
 #define ATKWIN_UIA_INVOKE (0x8000 + 0x1A1)
 #endif
 
+// ── Task Dialog ────────────────────────────────────────────────────────────
+// Presents the task dialog of the system (comctl32 v6) and waits until the user answers it.
+
+// Runs a task dialog owned by `hwndOwner` (may be null) that shows `heading` (the instruction), `detail` (the content,
+// may be null), the box `verification` (may be null), the icon of `style` (0 warning, 1 informational, 2 critical) and
+// the buttons `titles` with the answers `ids`. Returns the id of the button the user chose, or -1 when the system
+// could not give the dialog. `verifiedOut` takes whether the box was checked when the dialog went away.
+// Every string is UTF-16.
+int32_t atkwin_task_dialog(void* hwndOwner, const uint16_t* heading, const uint16_t* detail, const uint16_t* verification,
+                           int32_t style, const uint16_t* const* titles, const int32_t* ids, int32_t count,
+                           int32_t* verifiedOut);
+
 #ifdef __cplusplus
 }
 #endif

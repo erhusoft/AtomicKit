@@ -419,6 +419,7 @@ open class NSWindow: NSResponder {
 
     /// Shows a non-activating panel owned by `parent` without stealing keyboard focus.
     public func orderFrontNonActivating(ownedBy parent: NSWindow) {
+        ensureNativeWindow()
         self.isVisible = true
         guard let hwnd else { return }
         if let parentHwnd = parent.hwnd {
@@ -427,6 +428,13 @@ open class NSWindow: NSResponder {
         ShowWindow(hwnd, SW_SHOWNOACTIVATE)
         InvalidateRect(hwnd, nil, false)
         UpdateWindow(hwnd)
+    }
+
+    /// Makes the window of the system if there is none yet: one that was asked for deferred is made when it is
+    /// shown, as on the Mac.
+    func ensureNativeWindow() {
+        guard hwnd == nil, backend == nil else { return }
+        createNativeWindow()
     }
 
     /// The look the window asked for, or `nil` to follow the one of Windows.
@@ -624,7 +632,9 @@ open class NSWindow: NSResponder {
         super.init()
         NSApplication.shared.windows.append(self)
         #if canImport(WinSDK)
-        createNativeWindow()
+        // Deferred, as on the Mac, the one who asks makes the window once it has set what it is: a panel that
+        // does not activate is one before it has a window, or it would have the one of a plain window.
+        if !flag { createNativeWindow() }
         #endif
     }
 
@@ -741,6 +751,9 @@ open class NSWindow: NSResponder {
     }
 
     open func makeKeyAndOrderFront(_ sender: Any?) {
+        #if canImport(WinSDK)
+        ensureNativeWindow()
+        #endif
         self.isVisible = true
         makeKey()
         if let backend {
@@ -797,6 +810,9 @@ open class NSWindow: NSResponder {
     }
 
     open func miniaturize(_ sender: Any?) {
+        #if canImport(WinSDK)
+        ensureNativeWindow()
+        #endif
         if let backend {
             backend.miniaturize()
             return
@@ -817,6 +833,9 @@ open class NSWindow: NSResponder {
     }
 
     open func zoom(_ sender: Any?) {
+        #if canImport(WinSDK)
+        ensureNativeWindow()
+        #endif
         if let backend {
             backend.zoom()
             return

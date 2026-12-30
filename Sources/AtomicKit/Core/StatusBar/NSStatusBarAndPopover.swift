@@ -272,8 +272,8 @@ open class NSPopover {
         case maxY = 3
     }
 
-    /// The side of the popover where its arrow is, as `SwiftUI.Popover.arrowEdge`: it opens on the other side of the
-    /// anchor. An arrow on its top opens it under the anchor, and on its bottom, or none, over it.
+    /// The edge of the anchor that the arrow points to, as `SwiftUI.Popover.arrowEdge`: it opens over the anchor
+    /// for an arrow to its top or for none, and under it for one to its bottom.
     public enum ArrowEdge: Sendable, Equatable {
         case top
         case bottom
@@ -316,24 +316,24 @@ open class NSPopover {
     var positioningRect = NSRect(x: 0, y: 0, width: 0, height: 0)
     public internal(set) var isShown: Bool = false
 
-    /// Shows it beside `rect` of `view`, with its arrow on the side that `arrowEdge` names: under the anchor for an
-    /// arrow on its top, over it for one on its bottom or for none, and on the side of the horizontal edges. While it
-    /// is shown, it only follows the rect it is attached to.
+    /// Shows it beside `rect` of `view`, with its arrow pointing at the edge of the anchor that `arrowEdge` names, as
+    /// `SwiftUI.Popover.arrowEdge`: to its top, or to none, over the anchor; to its bottom, under it. While it is
+    /// shown, it only follows the rect it is attached to.
     open func show(relativeTo positioningRect: NSRect, of positioningView: AnyObject, arrowEdge: ArrowEdge?) {
         // Above the anchor is the greater y on the Mac, and the smaller one on Windows.
         #if canImport(AppKit)
         let preferred: Edge = switch arrowEdge {
-        case .top: .minY
-        case .bottom, .none: .maxY
-        case .leading: .maxX
-        case .trailing: .minX
+        case .top, .none: .maxY
+        case .bottom: .minY
+        case .leading: .minX
+        case .trailing: .maxX
         }
         #else
         let preferred: Edge = switch arrowEdge {
-        case .top: .maxY
-        case .bottom, .none: .minY
-        case .leading: .maxX
-        case .trailing: .minX
+        case .top, .none: .minY
+        case .bottom: .maxY
+        case .leading: .minX
+        case .trailing: .maxX
         }
         #endif
         show(relativeTo: positioningRect, of: positioningView, preferredEdge: preferred)
@@ -382,7 +382,7 @@ open class NSPopover {
         if let content = contentView as? AppKit.NSView, content.superview == nil {
             content.setFrameSize(AppKit.NSSize(width: contentSize.width, height: contentSize.height))
         }
-        native.show(relativeTo: rect, of: nsView, preferredEdge: Self.nativeEdge(preferredEdge))
+        native.show(relativeTo: rect, of: nsView, preferredEdge: Self.nativeEdge(preferredEdge, of: nsView))
         if behavior == .transient { monitorOutsideClicks() }
         #elseif os(Windows)
         guard let view = positioningView as? NSView else { return }
@@ -396,7 +396,7 @@ open class NSPopover {
         #if canImport(AppKit)
         guard let button = statusItem.nativeButtonView else { return }
         let native = ensureNativePopover()
-        native.show(relativeTo: button.bounds, of: button, preferredEdge: Self.nativeEdge(preferredEdge))
+        native.show(relativeTo: button.bounds, of: button, preferredEdge: Self.nativeEdge(preferredEdge, of: button))
         #endif
     }
 
@@ -455,12 +455,16 @@ open class NSPopover {
         return native
     }
 
-    private static func nativeEdge(_ edge: Edge) -> NSRectEdge {
-        switch edge {
-        case .minX: return .minX
-        case .minY: return .minY
-        case .maxX: return .maxX
-        case .maxY: return .maxY
+    /// The edge as the popover of the system names it: the system reads it in the coordinates of the view, so in a
+    /// flipped one, where the greater y is the lower border, the vertical edges swap to keep the same side.
+    private static func nativeEdge(_ edge: Edge, of view: AppKit.NSView) -> NSRectEdge {
+        switch (edge, view.isFlipped) {
+        case (.minX, _): return .minX
+        case (.maxX, _): return .maxX
+        case (.minY, false): return .minY
+        case (.minY, true): return .maxY
+        case (.maxY, false): return .maxY
+        case (.maxY, true): return .minY
         }
     }
 

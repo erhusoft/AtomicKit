@@ -45,6 +45,15 @@ public final class NSApplication {
 
         public static let OK = ModalResponse(rawValue: 1)
         public static let cancel = ModalResponse(rawValue: 0)
+        /// The response associated with the first button added to an alert
+        /// (`AppKit.NSApplication.ModalResponse.alertFirstButtonReturn`).
+        public static let alertFirstButtonReturn = ModalResponse(rawValue: 1000)
+        /// The response associated with the second button added to an alert
+        /// (`AppKit.NSApplication.ModalResponse.alertSecondButtonReturn`).
+        public static let alertSecondButtonReturn = ModalResponse(rawValue: 1001)
+        /// The response associated with the third button added to an alert
+        /// (`AppKit.NSApplication.ModalResponse.alertThirdButtonReturn`).
+        public static let alertThirdButtonReturn = ModalResponse(rawValue: 1002)
     }
 
     public enum ActivationPolicy: Int, Sendable, Equatable {

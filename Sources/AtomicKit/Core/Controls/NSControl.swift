@@ -7,6 +7,38 @@ import Foundation
 /// - Note: Pending in AtomicKit: el tipo existe y guarda su valor de texto; no dibuja
 ///   ni responde a teclado todavía.
 open class NSControl: NSView {
+    /// El estado de un control con casilla: marcada, sin marcar o a medias
+    /// (`AppKit.NSControl.StateValue`).
+    public struct StateValue: RawRepresentable, Hashable, Sendable {
+        public let rawValue: Int
+
+        public init(rawValue: Int) { self.rawValue = rawValue }
+
+        /// La casilla está marcada (`AppKit.NSControl.StateValue.on`).
+        public static let on = StateValue(rawValue: 1)
+        /// La casilla no está marcada (`AppKit.NSControl.StateValue.off`).
+        public static let off = StateValue(rawValue: 0)
+        /// La casilla está a medias (`AppKit.NSControl.StateValue.mixed`).
+        public static let mixed = StateValue(rawValue: -1)
+    }
+
+    private var pendingState = NSControl.StateValue.off
+
+    /// El estado del control, como el de una casilla (`AppKit.NSControl.state`).
+    ///
+    /// - Note: Pending in AtomicKit: se guarda y se devuelve; el control no dibuja su
+    ///   casilla todavía.
+    open var state: NSControl.StateValue {
+        get {
+            AtomicKitPending.note("NSControl.state")
+            return pendingState
+        }
+        set {
+            AtomicKitPending.note("NSControl.state")
+            pendingState = newValue
+        }
+    }
+
     /// El texto que el control muestra o edita (`AppKit.NSControl.stringValue`).
     ///
     /// - Note: Pending in AtomicKit: se guarda y se devuelve; el control no dibuja su
