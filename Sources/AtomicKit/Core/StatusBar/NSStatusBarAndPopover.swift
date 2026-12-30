@@ -227,7 +227,7 @@ open class NSPopover {
         didSet {
             syncNativePopover()
             #if os(Windows)
-            if isShown, contentSize != oldValue { windowsPlace() }
+            if isShown, contentSize != oldValue { NSPopover.presenter?.place(self) }
             #endif
         }
     }
@@ -240,7 +240,7 @@ open class NSPopover {
         didSet {
             syncNativePopover()
             #if os(Windows)
-            windowsUpdateContent()
+            NSPopover.presenter?.updateContent(of: self)
             #endif
         }
     }
@@ -327,7 +327,7 @@ open class NSPopover {
         if behavior == .transient { monitorOutsideClicks() }
         #elseif os(Windows)
         guard let view = positioningView as? NSView else { return }
-        windowsShow(relativeTo: positioningRect, of: view, preferredEdge: preferredEdge)
+        NSPopover.presenter?.show(self, relativeTo: positioningRect, of: view, preferredEdge: preferredEdge)
         #endif
     }
 
@@ -347,7 +347,7 @@ open class NSPopover {
         stopMonitoringClicks()
         nativePopover?.performClose(sender)
         #elseif os(Windows)
-        windowsClose()
+        NSPopover.presenter?.close(self)
         #endif
     }
 
@@ -357,7 +357,7 @@ open class NSPopover {
         stopMonitoringClicks()
         nativePopover?.close()
         #elseif os(Windows)
-        windowsClose()
+        NSPopover.presenter?.close(self)
         #endif
     }
 

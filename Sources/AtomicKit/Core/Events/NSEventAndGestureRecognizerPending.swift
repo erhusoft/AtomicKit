@@ -2,9 +2,6 @@ import Foundation
 #if canImport(AppKit)
 import AppKit
 #endif
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 // MARK: - Members of NSEvent
 
@@ -17,12 +14,8 @@ extension NSEvent {
         #if canImport(AppKit)
         let location = AppKit.NSEvent.mouseLocation
         return NSPoint(x: location.x, y: location.y)
-        #elseif canImport(WinSDK)
-        var point = POINT(x: 0, y: 0)
-        GetCursorPos(&point)
-        return NSPoint(x: Double(point.x), y: Double(point.y))
         #else
-        return NSPoint(x: 0, y: 0)
+        return NSEvent.cursorLocationSource?() ?? NSPoint(x: 0, y: 0)
         #endif
     }
 }

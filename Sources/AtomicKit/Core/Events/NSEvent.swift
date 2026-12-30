@@ -1,15 +1,9 @@
 import Foundation
 import AtomicGraphics
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 import Foundation
 @_exported import AtomicGraphics
 @_exported import AtomicText
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 public typealias NSRect = AtomicGraphics.CGRect
 public typealias NSPoint = AtomicGraphics.CGPoint

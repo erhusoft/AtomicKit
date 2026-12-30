@@ -51,7 +51,7 @@ open class NSCursor {
         guard !Self.isHeadless else { return }
         nativeCursor.set()
         #elseif os(Windows)
-        if !Self.isHeadless { show() }
+        if !Self.isHeadless { NSApplication.platform?.show(self) }
         #endif
     }
 

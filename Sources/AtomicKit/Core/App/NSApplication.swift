@@ -3,9 +3,6 @@ import AtomicGraphics
 #if canImport(AppKit)
 import AppKit
 #endif
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 // MARK: - Application & Win32 Message Loop
 
@@ -164,8 +161,12 @@ public final class NSApplication {
             let runImpl = unsafeBitCast(class_getMethodImplementation(nsAppClass, selRun), to: RunFn.self)
             runImpl(rawApp, selRun)
         }
-        #elseif canImport(WinSDK)
-        WindowsEventLoop.run(while: { isRunning })
+        #else
+        guard let platform = NSApplication.platform else {
+            AtomicKitPending.note("NSApplication.run without a backend")
+            return
+        }
+        platform.runEventLoop(while: { [unowned self] in self.isRunning })
         if isRunning {
             isRunning = false
             NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: self)
@@ -189,8 +190,8 @@ public final class NSApplication {
             let stopImpl = unsafeBitCast(class_getMethodImplementation(nsAppClass, selStop), to: StopFn.self)
             stopImpl(rawApp, selStop, nil)
         }
-        #elseif canImport(WinSDK)
-        PostQuitMessage(0)
+        #else
+        NSApplication.platform?.stopEventLoop()
         #endif
     }
 }

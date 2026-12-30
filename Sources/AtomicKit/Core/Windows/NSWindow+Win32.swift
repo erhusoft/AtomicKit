@@ -90,7 +90,6 @@ extension NSWindow {
         guard hwnd == nil, backend == nil else { return }
         createNativeWindow()
     }
-    public var isDark: Bool { appearance.map { $0.name == .darkAqua } ?? WindowsAppearance.isDark }
 
     #if os(Windows)
     /// Whether this is the window that stands for the app, as the main window of AppKit is

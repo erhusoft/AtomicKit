@@ -1,8 +1,5 @@
 import Foundation
 import AtomicGraphics
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 // MARK: - Responder & Event Handling Pipeline
 
@@ -425,12 +422,8 @@ open class NSView: NSResponder {
         get { false }
         set {
             if newValue {
-                #if canImport(WinSDK)
-                if let window, window.isPopoverWindow {
-                    window.setNeedsPopoverDisplay()
-                } else if let hwnd = window?.hwnd {
-                    InvalidateRect(hwnd, nil, false)
-                }
+                #if os(Windows)
+                window?.setNeedsDisplayForContent()
                 #elseif canImport(Darwin)
                 window?.macBridge?.renderToNativeLayer()
                 #endif

@@ -3,9 +3,6 @@ import AtomicGraphics
 #if canImport(AppKit)
 import AppKit
 #endif
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 public struct NSDirectionalEdgeInsets: Sendable, Equatable {
     public var top: Double

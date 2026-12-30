@@ -291,11 +291,7 @@ open class NSMenu: @unchecked Sendable {
     @MainActor @preconcurrency
     public func popUp(positioning item: NSMenuItem? = nil, at location: NSPoint, in view: NSView) {
         #if os(Windows)
-        guard let window = view.window else { return }
-        let zero = view.actionLocation(fromWindow: .zero)
-        let entries = windowsItems(contextView: view)
-        WindowsMenu.popUp(entries, at: NSPoint(x: location.x - zero.x, y: location.y - zero.y),
-                          over: item.flatMap { item in items.firstIndex { $0 === item } }, in: window)
+        NSApplication.platform?.popUp(self, positioning: item, at: location, in: view)
         #endif
     }
 }

@@ -967,3 +967,46 @@ open class NSWindow: NSResponder {
 
 }
 
+#if os(Windows)
+// What the rest of AtomicKit asks of a window on Windows. These are the doors that W3 (K1c) puts behind the surface
+// of the window, so that no file but this one and NSWindow+Win32.swift touches its HWND.
+extension NSWindow {
+    /// Whether the window shows the dark look: the one it asked for, or else the one of the system.
+    public var isDark: Bool {
+        appearance.map { $0.name == .darkAqua } ?? (NSApplication.platform?.systemIsDark ?? false)
+    }
+
+    /// The application changed its look: the window takes it and draws itself again.
+    func applicationAppearanceDidChange() {
+        guard let hwnd else { return }
+        updateDwmDarkMode(hwnd)
+        contentView?.viewDidChangeEffectiveAppearance()
+        toolbarAppearanceDidChange()
+        InvalidateRect(hwnd, nil, false)
+    }
+
+    /// A view of the window asked to be drawn again.
+    func setNeedsDisplayForContent() {
+        if isPopoverWindow {
+            setNeedsPopoverDisplay()
+        } else if let hwnd {
+            InvalidateRect(hwnd, nil, false)
+        }
+    }
+
+    /// Applies the opacity to the native window: a value under 1 turns it into a layered window, so that Windows fades
+    /// it with everything it shows, and 1 takes the style away again.
+    func applyWindowAlpha() {
+        guard let hwnd else { return }
+        let exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
+        if pendingAlphaValue >= 1 {
+            // Opaque again: the layered style would keep the window out of the DWM effects.
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle & ~LONG_PTR(WS_EX_LAYERED))
+        } else {
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle | LONG_PTR(WS_EX_LAYERED))
+            SetLayeredWindowAttributes(hwnd, 0, BYTE(AtomicGraphics.CGFloat(255) * pendingAlphaValue), UINT(LWA_ALPHA))
+        }
+    }
+
+}
+#endif

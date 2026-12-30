@@ -16,5 +16,9 @@ package enum Win32Backend {
         NSWorkspace.opener = Win32WorkspaceOpener()
         NSStatusBar.backend = Win32StatusBarBackend()
         NSPasteboard.system = Win32Pasteboard()
+        // These two are still in AtomicKitPortable (Backends/Win) until the window moves here (K1c, W4).
+        NSApplication.platform = WindowsApplicationPlatform()
+        NSPopover.presenter = WindowsPopoverPresenter()
+        NSEvent.cursorLocationSource = { WindowsApplicationPlatform.cursorLocation() }
     }
 }
