@@ -24,6 +24,9 @@ struct MediaAndColorServicesTests {
     @Test
     func headlessColorPanelAndSamplerDeliverColors() {
         let panel = AtomicKit.NSColorPanel(headless: true)
+        // The panel is a window of the shared application: left visible, it takes the key window that other
+        // suites hand back with orderOut.
+        defer { panel.close() }
         var received: [AtomicKit.NSColor] = []
         let initial = AtomicKit.NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
         panel.present(initial: initial, supportsOpacity: true) { received.append($0) }
