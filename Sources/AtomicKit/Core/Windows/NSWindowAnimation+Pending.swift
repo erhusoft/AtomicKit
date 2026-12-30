@@ -11,7 +11,7 @@ extension NSWindow {
             #if os(Windows)
             if consumePendingAnimatorFlag() {
                 let context = NSAnimationContext.current
-                if context.duration > 0, hwnd != nil, isVisible, let platform = NSApplication.platform {
+                if context.duration > 0, backend?.hostsNativeWindow == true, isVisible, let platform = NSApplication.platform {
                     let start = pendingAlphaValue
                     context.beginTimedAnimation()
                     platform.animate(duration: context.duration) { [weak self] progress in

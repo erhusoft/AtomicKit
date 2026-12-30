@@ -21,8 +21,30 @@ package protocol WindowBackend: AnyObject {
     func miniaturize()
     /// Zooms (maximizes or restores) the window.
     func zoom()
+
+    // What follows only has meaning for a window of the system; a backend that has none takes the defaults, which do
+    // nothing, so the headless backend records the six operations above and only those.
+
+    /// Takes the window off the screen without closing it.
+    func orderOut()
+    /// Whether the window fills the screen it is zoomed on.
+    var isZoomed: Bool { get }
+    /// Puts the window at a level of the z-order.
+    func setLevel(_ level: NSWindow.Level)
+    /// Gives the window an opacity, from 0 (invisible) to 1 (opaque).
+    func setAlpha(_ alpha: AtomicGraphics.CGFloat)
+    /// The look of the window changed: its frame takes it, and the window is drawn again.
+    func appearanceDidChange()
+    /// The content of the window is to be drawn again.
+    func setNeedsDisplay()
 }
 
 extension WindowBackend {
     package var hostsNativeWindow: Bool { false }
+    package func orderOut() {}
+    package var isZoomed: Bool { false }
+    package func setLevel(_ level: NSWindow.Level) {}
+    package func setAlpha(_ alpha: AtomicGraphics.CGFloat) {}
+    package func appearanceDidChange() {}
+    package func setNeedsDisplay() {}
 }

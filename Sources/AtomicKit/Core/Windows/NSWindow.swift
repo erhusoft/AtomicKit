@@ -80,12 +80,8 @@ open class NSWindow: NSResponder {
     func applyWindowLevel() {
         #if canImport(AppKit)
         nativeAppKitWindow?.level = AppKit.NSWindow.Level(rawValue: pendingLevel.rawValue)
-        #elseif canImport(WinSDK)
-        guard let hwnd else { return }
-        let insertAfter = pendingLevel.rawValue >= Level.floating.rawValue
-            ? HWND(bitPattern: -1) /* HWND_TOPMOST */
-            : HWND(bitPattern: -2) /* HWND_NOTOPMOST */
-        SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
+        #else
+        backend?.setLevel(pendingLevel)
         #endif
     }
 
@@ -359,10 +355,7 @@ open class NSWindow: NSResponder {
     public var appearance: NSAppearance? {
         didSet {
             guard appearance != oldValue else { return }
-            if isPopoverWindow { setNeedsPopoverDisplay() } else if let hwnd {
-                updateDwmDarkMode(hwnd)
-                InvalidateRect(hwnd, nil, false)
-            }
+            backend?.appearanceDidChange()
             // On the Mac the views hear of a new effective look by themselves; in Windows the change is
             // announced here, so the hosted views take the scheme again and draw themselves anew.
             contentView?.viewDidChangeEffectiveAppearance()
@@ -632,9 +625,7 @@ open class NSWindow: NSResponder {
         nativeAppKitWindow?.orderOut(sender)
         #endif
         #if canImport(WinSDK)
-        if let hwnd {
-            ShowWindow(hwnd, SW_HIDE)
-        }
+        backend?.orderOut()
         NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: self)
         #endif
     }
@@ -785,16 +776,7 @@ open class NSWindow: NSResponder {
 
     /// Evaluates the hit-test result for custom chrome arbitration using window client coordinates.
     open func hitTest(clientPoint: NSPoint) -> NSWindowHitTestResult {
-        let isMaximized: Bool
-        #if canImport(WinSDK)
-        if let hwnd {
-            isMaximized = IsZoomed(hwnd)
-        } else {
-            isMaximized = false
-        }
-        #else
-        isMaximized = false
-        #endif
+        let isMaximized = backend?.isZoomed ?? false
 
         #if canImport(WinSDK)
         let barHeight = (usesNativeSurface && hasOwnTitlebar) ? effectiveToolbarHeight : 38.0
@@ -950,34 +932,21 @@ extension NSWindow {
 
     /// The application changed its look: the window takes it and draws itself again.
     func applicationAppearanceDidChange() {
-        guard let hwnd else { return }
-        updateDwmDarkMode(hwnd)
+        guard let backend, backend.hostsNativeWindow else { return }
         contentView?.viewDidChangeEffectiveAppearance()
         toolbarAppearanceDidChange()
-        InvalidateRect(hwnd, nil, false)
+        backend.appearanceDidChange()
     }
 
     /// A view of the window asked to be drawn again.
     func setNeedsDisplayForContent() {
-        if isPopoverWindow {
-            setNeedsPopoverDisplay()
-        } else if let hwnd {
-            InvalidateRect(hwnd, nil, false)
-        }
+        backend?.setNeedsDisplay()
     }
 
     /// Applies the opacity to the native window: a value under 1 turns it into a layered window, so that Windows fades
     /// it with everything it shows, and 1 takes the style away again.
     func applyWindowAlpha() {
-        guard let hwnd else { return }
-        let exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE)
-        if pendingAlphaValue >= 1 {
-            // Opaque again: the layered style would keep the window out of the DWM effects.
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle & ~LONG_PTR(WS_EX_LAYERED))
-        } else {
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle | LONG_PTR(WS_EX_LAYERED))
-            SetLayeredWindowAttributes(hwnd, 0, BYTE(AtomicGraphics.CGFloat(255) * pendingAlphaValue), UINT(LWA_ALPHA))
-        }
+        backend?.setAlpha(pendingAlphaValue)
     }
 
 }
