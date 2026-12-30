@@ -15,7 +15,9 @@ enum AtomicKitPending {
         let first = noted.insert(key).inserted
         lock.unlock()
         if first {
-            FileHandle.standardError.write(Data("AtomicKit: \(key) is pending on this platform.\n".utf8))
+            // Use the throwing overload so GUI apps without an attached stderr handle (Windows /SUBSYSTEM:WINDOWS)
+            // never trap in swiftCore.dll when logging a pending API notice.
+            try? FileHandle.standardError.write(contentsOf: Data("AtomicKit: \(key) is pending on this platform.\n".utf8))
         }
     }
 }

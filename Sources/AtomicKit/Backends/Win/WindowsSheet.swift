@@ -67,10 +67,11 @@ extension NSWindow {
         EnableWindow(hwnd, false)
         InvalidateRect(hwnd, nil, false)
         UpdateWindow(hwnd)
+        if animates { sheet.alphaValue = 0 }
         sheet.makeKeyAndOrderFront(nil)
         if animates {
             if isAlert {
-                sheet.animateIn(fadeFrom: 0, scaleFrom: 0.92, duration: 0.17)
+                sheet.animateIn(fadeFrom: 0, offsetY: 0, duration: 0.17)
             } else {
                 sheet.animateIn(fadeFrom: 0, offsetY: 20, duration: 0.2)
             }
@@ -105,7 +106,7 @@ extension NSWindow {
             SetFocus(hwnd)
         }
         if animates {
-            sheet.animateOut(scaleTo: isAlert ? 0.94 : 1, duration: 0.15) { [weak self] in
+            sheet.animateOut(offsetY: isAlert ? 0 : 16, duration: 0.15) { [weak self] in
                 self?.makeKey()
                 handler?(returnCode)
             }
@@ -199,47 +200,52 @@ extension NSWindow {
         }
     }
 
-    /// Brings the window in: from `fadeFrom` transparency, at `scaleFrom` of its size around the middle of its place,
-    /// and `offsetY` points above it, to its full size and opacity, easing out.
+    /// Brings the window in: from `fadeFrom` transparency and `offsetY` points above its final place to full opacity,
+    /// easing out without resizing the HWND (avoiding D2D reflow during the transition).
     public func animateIn(fadeFrom: AtomicGraphics.CGFloat = 0, scaleFrom: AtomicGraphics.CGFloat = 1, offsetY: AtomicGraphics.CGFloat = 0,
                           duration: TimeInterval = 0.17) {
         guard let hwnd, isVisible else { return }
         let final = screenFrame
         alphaValue = fadeFrom
+        let baseX = Int32(final.origin.x.rounded())
+        let baseY = final.origin.y
         WindowsWindowAnimations.run(duration: duration) { progress in
-            let scale = scaleFrom + (1 - scaleFrom) * progress
-            let width = max(1, final.width * scale), height = max(1, final.height * scale)
-            // y goes down as in Windows: above the final place is a smaller y, and it slides down to it.
-            let y = final.midY - offsetY * (1 - progress) - height / 2
-            SetWindowPos(hwnd, nil, Int32((final.midX - width / 2).rounded()), Int32(y.rounded()),
-                         Int32(width.rounded()), Int32(height.rounded()), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+            if offsetY != 0 {
+                // y goes down as in Windows: above the final place is a smaller y, and it slides down to it.
+                let y = Int32((baseY - offsetY * (1 - progress)).rounded())
+                SetWindowPos(hwnd, nil, baseX, y, 0, 0, UINT(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+            }
             self.alphaValue = fadeFrom + (1 - fadeFrom) * progress
         } done: {
             self.alphaValue = 1
-            SetWindowPos(hwnd, nil, Int32(final.origin.x.rounded()), Int32(final.origin.y.rounded()),
-                         Int32(final.width.rounded()), Int32(final.height.rounded()), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+            if offsetY != 0 {
+                SetWindowPos(hwnd, nil, baseX, Int32(baseY.rounded()), 0, 0, UINT(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+            }
         }
     }
 
-    /// Takes the window out: fades it away while it scales down to `scaleTo` around the middle of its place, easing in;
-    /// hides it when it ends, and calls `done`.
-    public func animateOut(scaleTo: AtomicGraphics.CGFloat = 1, duration: TimeInterval = 0.15, done: @escaping () -> Void = {}) {
+    /// Takes the window out: fades it away (and optionally slides up `offsetY` points) easing in; hides it when done.
+    public func animateOut(scaleTo: AtomicGraphics.CGFloat = 1, offsetY: AtomicGraphics.CGFloat = 0, duration: TimeInterval = 0.15,
+                           done: @escaping () -> Void = {}) {
         guard let hwnd, isVisible else {
             done()
             return
         }
         let initial = screenFrame
+        let baseX = Int32(initial.origin.x.rounded())
+        let baseY = initial.origin.y
         WindowsWindowAnimations.run(easeOut: false, duration: duration) { progress in
-            let scale = 1 + (scaleTo - 1) * progress
-            let width = max(1, initial.width * scale), height = max(1, initial.height * scale)
-            SetWindowPos(hwnd, nil, Int32((initial.midX - width / 2).rounded()), Int32((initial.midY - height / 2).rounded()),
-                         Int32(width.rounded()), Int32(height.rounded()), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+            if offsetY != 0 {
+                let y = Int32((baseY - offsetY * progress).rounded())
+                SetWindowPos(hwnd, nil, baseX, y, 0, 0, UINT(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+            }
             self.alphaValue = 1 - progress
         } done: {
             self.orderOut(nil)
             self.alphaValue = 1
-            SetWindowPos(hwnd, nil, Int32(initial.origin.x.rounded()), Int32(initial.origin.y.rounded()),
-                         Int32(initial.width.rounded()), Int32(initial.height.rounded()), UINT(SWP_NOZORDER | SWP_NOACTIVATE))
+            if offsetY != 0 {
+                SetWindowPos(hwnd, nil, baseX, Int32(baseY.rounded()), 0, 0, UINT(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
+            }
             done()
         }
     }
@@ -253,31 +259,58 @@ extension NSWindow {
     case easeIn
 }
 
-/// The timed changes of the windows: it looks at how far the animation goes at each tick of the screen, on the main
-/// thread.
+/// The timed changes of the windows: driven by a native Win32 `SetTimer` on the UI thread so it never crosses
+/// libdispatch worker threads or trips `MainActor.assumeIsolated`.
 @MainActor enum WindowsWindowAnimations {
+    private struct Entry {
+        let easeOut: Bool
+        let start: UInt64
+        let total: UInt64
+        let step: (Double) -> Void
+        let done: () -> Void
+    }
+
+    private static var entries: [UINT_PTR: Entry] = [:]
+
     /// Runs `step` with the progress of `duration`, from 0 to 1, eased as asked, and calls `done` when it ends.
     static func run(easeOut: Bool = true, duration: TimeInterval, step: @escaping (Double) -> Void,
                     done: @escaping () -> Void) {
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        let start = DispatchTime.now().uptimeNanoseconds
-        let total = UInt64(max(0, duration) * 1_000_000_000)
-        timer.schedule(deadline: .now(), repeating: .milliseconds(16))
-        timer.setEventHandler {
-            MainActor.assumeIsolated {
-                var progress = total == 0 ? 1.0 : Double(DispatchTime.now().uptimeNanoseconds &- start) / Double(total)
-                if progress >= 1 {
-                    timer.cancel()
-                    step(1)
-                    done()
-                } else {
-                    // Cubic ease: fast at one end and slow at the other.
-                    let eased = easeOut ? 1 - (1 - progress) * (1 - progress) * (1 - progress) : progress * progress * progress
-                    step(eased)
-                }
-            }
+        let total = UInt64(max(0, duration) * 1000.0)
+        if total == 0 {
+            step(1)
+            done()
+            return
         }
-        timer.resume()
+        let timerID = SetTimer(nil, 0, 16, { _, _, id, _ in
+            MainActor.assumeIsolated {
+                WindowsWindowAnimations.tick(id)
+            }
+        })
+        guard timerID != 0 else {
+            step(1)
+            done()
+            return
+        }
+        entries[timerID] = Entry(easeOut: easeOut, start: GetTickCount64(), total: total, step: step, done: done)
+    }
+
+    private static func tick(_ id: UINT_PTR) {
+        guard let entry = entries[id] else {
+            KillTimer(nil, id)
+            return
+        }
+        let elapsed = GetTickCount64() &- entry.start
+        let progress = Double(elapsed) / Double(entry.total)
+        if progress >= 1 {
+            entries.removeValue(forKey: id)
+            KillTimer(nil, id)
+            entry.step(1)
+            entry.done()
+        } else {
+            // Cubic ease: fast at one end and slow at the other.
+            let eased = entry.easeOut ? 1 - (1 - progress) * (1 - progress) * (1 - progress) : progress * progress * progress
+            entry.step(eased)
+        }
     }
 }
 #endif

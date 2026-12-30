@@ -304,7 +304,9 @@ open class NSPopover {
         }
     }
     /// The look of what it shows, or `nil` to follow the one of the system.
-    public var appearance: NSAppearance?
+    public var appearance: NSAppearance? {
+        didSet { syncNativePopover() }
+    }
     /// Whether the popover comes in and goes away with a transition.
     public var animates: Bool = true
     /// Told when it closes.
@@ -349,6 +351,7 @@ open class NSPopover {
     #if canImport(AppKit)
     private var nativePopover: AppKit.NSPopover?
     private var nativeRelay: NativePopoverRelay?
+    private var shownAnchorRect = AppKit.NSRect.zero
     nonisolated(unsafe) private var clickMonitor: Any?
     #endif
 
@@ -364,17 +367,21 @@ open class NSPopover {
         #if canImport(AppKit)
         guard let nsView = positioningView as? AppKit.NSView else { return }
         let native = ensureNativePopover()
-        // What it shows is measured for the size it asks for before the popover puts it in its window.
-        if nsView.superview == nil {
-            native.contentSize = AppKit.NSSize(width: contentSize.width, height: contentSize.height)
-            nsView.setFrameSize(native.contentSize)
-        }
+        let nativeY = nsView.isFlipped
+            ? positioningRect.origin.y
+            : nsView.bounds.maxY - positioningRect.origin.y - positioningRect.size.height
         let rect = AppKit.NSRect(
             x: positioningRect.origin.x,
-            y: positioningRect.origin.y,
+            y: nativeY,
             width: positioningRect.size.width,
             height: positioningRect.size.height
         )
+        shownAnchorRect = rect
+        guard !native.isShown else { return }
+        // What it shows is measured for the size it asks for before the popover puts it in its window.
+        if let content = contentView as? AppKit.NSView, content.superview == nil {
+            content.setFrameSize(AppKit.NSSize(width: contentSize.width, height: contentSize.height))
+        }
         native.show(relativeTo: rect, of: nsView, preferredEdge: Self.nativeEdge(preferredEdge))
         if behavior == .transient { monitorOutsideClicks() }
         #elseif os(Windows)
@@ -476,7 +483,7 @@ open class NSPopover {
 
         // Let the trigger process its click, so a button with a toggle binding can close the popover once.
         if let anchor = positioningView as? AppKit.NSView, let anchorWindow = anchor.window, event.window === anchorWindow,
-           anchor.bounds.contains(anchor.convert(event.locationInWindow, from: nil)) {
+           shownAnchorRect.contains(anchor.convert(event.locationInWindow, from: nil)) {
             return
         }
 

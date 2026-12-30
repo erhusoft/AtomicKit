@@ -10,12 +10,8 @@ extension NSWindow {
     ///
     /// - Note: Pending in AtomicKit: without a native window there is nothing to apply, and the value is kept for later reads.
     public var alphaValue: AtomicGraphics.CGFloat {
-        get {
-            AtomicKitPending.note("NSWindow.alphaValue")
-            return pendingAlphaValue
-        }
+        get { pendingAlphaValue }
         set {
-            AtomicKitPending.note("NSWindow.alphaValue")
             pendingAlphaValue = max(0, min(1, newValue))
             applyWindowAlpha()
         }
