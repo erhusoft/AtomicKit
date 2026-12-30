@@ -3,9 +3,6 @@ import AtomicGraphics
 #if canImport(AppKit)
 import AppKit
 #endif
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 // MARK: - Window & Win32 HWND Backing
 
@@ -334,22 +331,10 @@ open class NSWindow: NSResponder {
     /// Tracks whether this window is the key (focused) window.
     public var isKeyWindow: Bool = false
 
-    #if canImport(WinSDK)
-    // The stored state of the Win32 window. What it does is in NSWindow+Win32.swift.
-    public package(set) var hwnd: HWND?
-
-    /// Whether it is the window of a popover: no frame, and see-through but for the bubble.
-    package var isPopoverWindow = false
-    /// Whether it is a non-activating popup panel (e.g. text suggestions): never steals focus from its owner.
-    package var isNonActivatingPanel = false
-    /// Tracks miniaturized state transitions for `didMiniaturizeNotification` / `didDeminiaturizeNotification`.
-    package var wasMiniaturized = false
-    /// The popover it shows.
-    weak var popover: NSPopover?
-    /// Where its bubble is, when it is the window of a popover.
-    var popoverBubble: WindowsPopoverBubble?
-    /// Whether the window of a popover is to be drawn again.
-    var isPopoverDisplayPending = false
+    #if os(Windows)
+    /// What the system the window runs on keeps for it (on Windows its `HWND` and the rest, in `Win32WindowState`).
+    /// The window does not know what it is.
+    package var platformState: AnyObject?
 
     /// The look the window asked for, or `nil` to follow the one of Windows.
     public var appearance: NSAppearance? {
@@ -363,23 +348,10 @@ open class NSWindow: NSResponder {
         }
     }
 
-    /// Width of the leading translucent sidebar backdrop strip on Windows 11 (0 = disabled).
-    public package(set) var sidebarBackdropWidth: Double = 0
-    /// Last width requested by the hosted split view, preserved across `WM_SETTINGCHANGE` transparency toggles.
-    package var requestedSidebarBackdropWidth: Double = 0
-    /// Whether Windows 11 DWM Acrylic backdrop is currently active for the sidebar.
-    public package(set) var isSidebarBackdropActive: Bool = false
-    package var dwmBackdropApplied: Bool = false
-    let painter = WindowsPainter()
-    /// Where the items and the title of the toolbar go, when the title bar is over the content.
-    let toolbarLayout = WindowsToolbarLayout()
     /// Whether the content goes on under the title bar, which then is only its buttons.
     public var isTitlebarOverContent = false {
         didSet { if isTitlebarOverContent != oldValue { placeContent() } }
     }
-    package var isTrackingPointer = false
-    package var hasMouseCapture = false
-    package var lastDragPaintTime: Double = 0
     #endif
 
     #if canImport(Darwin)
@@ -468,14 +440,14 @@ open class NSWindow: NSResponder {
         #endif
     }
 
-    #if canImport(WinSDK)
+    #if os(Windows)
     /// The window of a popover: no frame, see-through but for the bubble it draws, and out of the taskbar.
     init(popoverContentRect contentRect: NSRect) {
         self._frame = contentRect
         self._styleMask = .borderless
         self.backingType = .buffered
-        self.isPopoverWindow = true
         super.init()
+        self.isPopoverWindow = true
         NSApplication.shared.windows.append(self)
         createNativeWindow()
     }
@@ -705,19 +677,6 @@ open class NSWindow: NSResponder {
         }
         NSApplication.shared.windows.removeAll { $0 === self }
     }
-
-    #if canImport(WinSDK)
-    /// The Win32 window keeps an unretained pointer to this object in `GWLP_USERDATA`. If the object goes away without
-    /// `close()`, the window would outlive it with a dangling pointer, and the next message it gets (for example the
-    /// activation Windows sends when another window is destroyed) would crash. Clearing the pointer first makes
-    /// `WM_DESTROY` take the plain `DefWindowProcW` path. Windows only.
-    isolated deinit {
-        if let hwnd {
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0)
-            DestroyWindow(hwnd)
-        }
-    }
-    #endif
 
     /// Mueve la ventana a la posición indicada (coordenadas de pantalla).
     /// En macOS delega en el `MacWindowBridge` (ventana nativa creada por AtomicKit).

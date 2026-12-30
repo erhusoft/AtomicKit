@@ -774,6 +774,83 @@ extension NSWindow {
     }
     #endif
 
+    /// The Win32 state of the window, made the first time it is asked for.
+    var win32: Win32WindowState {
+        if let state = platformState as? Win32WindowState { return state }
+        let state = Win32WindowState()
+        platformState = state
+        return state
+    }
+
+    public package(set) var hwnd: HWND? {
+        get { win32.hwnd }
+        set { win32.hwnd = newValue }
+    }
+    /// Whether it is the window of a popover: no frame, and see-through but for the bubble.
+    package var isPopoverWindow: Bool {
+        get { win32.isPopoverWindow }
+        set { win32.isPopoverWindow = newValue }
+    }
+    /// Whether it is a non-activating popup panel (e.g. text suggestions): never steals focus from its owner.
+    package var isNonActivatingPanel: Bool {
+        get { win32.isNonActivatingPanel }
+        set { win32.isNonActivatingPanel = newValue }
+    }
+    /// Tracks miniaturized state transitions for `didMiniaturizeNotification` / `didDeminiaturizeNotification`.
+    package var wasMiniaturized: Bool {
+        get { win32.wasMiniaturized }
+        set { win32.wasMiniaturized = newValue }
+    }
+    /// The popover it shows.
+    var popover: NSPopover? {
+        get { win32.popover }
+        set { win32.popover = newValue }
+    }
+    /// Where its bubble is, when it is the window of a popover.
+    var popoverBubble: WindowsPopoverBubble? {
+        get { win32.popoverBubble }
+        set { win32.popoverBubble = newValue }
+    }
+    /// Whether the window of a popover is to be drawn again.
+    var isPopoverDisplayPending: Bool {
+        get { win32.isPopoverDisplayPending }
+        set { win32.isPopoverDisplayPending = newValue }
+    }
+    /// Width of the leading translucent sidebar backdrop strip on Windows 11 (0 = disabled).
+    public package(set) var sidebarBackdropWidth: Double {
+        get { win32.sidebarBackdropWidth }
+        set { win32.sidebarBackdropWidth = newValue }
+    }
+    /// Last width requested by the hosted split view, preserved across `WM_SETTINGCHANGE` transparency toggles.
+    package var requestedSidebarBackdropWidth: Double {
+        get { win32.requestedSidebarBackdropWidth }
+        set { win32.requestedSidebarBackdropWidth = newValue }
+    }
+    /// Whether Windows 11 DWM Acrylic backdrop is currently active for the sidebar.
+    public package(set) var isSidebarBackdropActive: Bool {
+        get { win32.isSidebarBackdropActive }
+        set { win32.isSidebarBackdropActive = newValue }
+    }
+    package var dwmBackdropApplied: Bool {
+        get { win32.dwmBackdropApplied }
+        set { win32.dwmBackdropApplied = newValue }
+    }
+    var painter: WindowsPainter { win32.painter }
+    /// Where the items and the title of the toolbar go, when the title bar is over the content.
+    var toolbarLayout: WindowsToolbarLayout { win32.toolbarLayout }
+    package var isTrackingPointer: Bool {
+        get { win32.isTrackingPointer }
+        set { win32.isTrackingPointer = newValue }
+    }
+    package var hasMouseCapture: Bool {
+        get { win32.hasMouseCapture }
+        set { win32.hasMouseCapture = newValue }
+    }
+    package var lastDragPaintTime: Double {
+        get { win32.lastDragPaintTime }
+        set { win32.lastDragPaintTime = newValue }
+    }
+
     package func createNativeWindow() {
         // The window of the system and the backend that speaks to it come together, so there is one when there is the other.
         defer { if hwnd != nil, backend == nil { backend = Win32WindowBackend(window: self) } }

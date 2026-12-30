@@ -119,4 +119,38 @@ package final class Win32WindowBackend: WindowBackend {
         }
     }
 }
+/// What a window keeps on Windows: its `HWND`, what it is, and the state of its drawing and of the pointer. The window
+/// holds it without knowing what it is (`NSWindow.platformState`), so it lives and dies with the window.
+@MainActor
+package final class Win32WindowState {
+    var hwnd: HWND?
+    var isPopoverWindow = false
+    var isNonActivatingPanel = false
+    var wasMiniaturized = false
+    weak var popover: NSPopover?
+    var popoverBubble: WindowsPopoverBubble?
+    var isPopoverDisplayPending = false
+    var sidebarBackdropWidth: Double = 0
+    var requestedSidebarBackdropWidth: Double = 0
+    var isSidebarBackdropActive = false
+    var dwmBackdropApplied = false
+    let painter = WindowsPainter()
+    let toolbarLayout = WindowsToolbarLayout()
+    var isTrackingPointer = false
+    var hasMouseCapture = false
+    var lastDragPaintTime: Double = 0
+
+    init() {}
+
+    /// The Win32 window keeps an unretained pointer to its NSWindow in `GWLP_USERDATA`. If the NSWindow goes away
+    /// without `close()`, the window would outlive it with a dangling pointer, and the next message it gets (for
+    /// example the activation Windows sends when another window is destroyed) would crash. Clearing the pointer first
+    /// makes `WM_DESTROY` take the plain `DefWindowProcW` path.
+    isolated deinit {
+        if let hwnd {
+            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0)
+            DestroyWindow(hwnd)
+        }
+    }
+}
 #endif

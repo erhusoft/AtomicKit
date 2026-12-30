@@ -101,7 +101,8 @@ struct HeadlessWindowCoverageTests {
         #expect(window.backingType == .buffered)
         #expect(window.title == "")
         #expect(!window.isVisible)
-        #expect(window.backend == nil)
+        // A window made without a backend has none, or on Windows the one of its HWND.
+        #expect(window.backend.map { $0.hostsNativeWindow } ?? true)
         #expect(AtomicKit.NSApplication.shared.windows.contains { $0 === window })
         window.close()
     }
