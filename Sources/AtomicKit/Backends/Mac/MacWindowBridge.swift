@@ -292,7 +292,7 @@ public final class MacWindowBridge {
 
         softwareTarget.beginDraw()
         softwareTarget.clear(color: CGColor(red: 0, green: 0, blue: 0, alpha: 0))
-        contentView.draw(contentView.bounds)
+        contentView.display(contentView.bounds, in: softwareTarget)
         _ = softwareTarget.endDraw()
         window.renderTarget = previousTarget
 

@@ -1619,8 +1619,8 @@ open class NSWindow: NSResponder {
                     rt.clear(color: window.windowsBackground)
                 }
                 
-                // Draw user hosted content
-                window.contentView?.draw(dirtyRect)
+                // Draw user hosted content, and what it holds over it.
+                window.contentView?.display(dirtyRect, in: rt)
 
                 // Titlebar background (and plain-window centered title when no toolbar is active).
                 if window.hasOwnTitlebar { window.paintTitlebarBackground(in: rt) }

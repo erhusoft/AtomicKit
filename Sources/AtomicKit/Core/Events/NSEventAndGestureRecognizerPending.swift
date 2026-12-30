@@ -53,7 +53,7 @@ extension NSView {
     }
 
     func actionHitView(at point: NSPoint) -> NSView {
-        for subview in subviews.reversed() where !subview.pendingIsHidden && subview.frame.contains(point) {
+        for subview in subviews.reversed() where !subview.isHidden && subview.frame.contains(point) {
             return subview.actionHitView(at: subview.convert(point, from: self))
         }
         return self

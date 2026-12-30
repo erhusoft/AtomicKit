@@ -363,7 +363,7 @@ extension NSWindow {
         toolbarLayout.layout(self)
         guard showsToolbar || isTitlebarOverContent else { return }
         if showsToolbar {
-            for item in toolbarLayout.placed { item.view.draw(dirtyRect) }
+            for item in toolbarLayout.placed { item.view.display(dirtyRect, in: target) }
         }
         guard !toolbarLayout.texts.isEmpty else { return }
         let isDark = isDark, isActive = isActive

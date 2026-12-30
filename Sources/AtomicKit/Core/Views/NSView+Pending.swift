@@ -3,18 +3,6 @@ import Foundation
 // MARK: - Pending members of NSView
 
 extension NSView {
-    /// Si la vista no se dibuja ni participa en el acomodo (`AppKit.NSView.isHidden`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve, pero la vista todavía se
-    ///   dibuja aunque esté marcada como escondida.
-    open var isHidden: Bool {
-        get { AtomicKitPending.note("NSView.isHidden"); return pendingIsHidden }
-        set {
-            AtomicKitPending.note("NSView.isHidden")
-            pendingIsHidden = newValue
-        }
-    }
-
     /// Si el acomodo automático puede traducir el marco de la vista en restricciones
     /// (`AppKit.NSView.translatesAutoresizingMaskIntoConstraints`).
     ///

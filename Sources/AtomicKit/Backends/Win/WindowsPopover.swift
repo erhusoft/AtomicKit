@@ -243,7 +243,7 @@ extension NSWindow {
         target.beginDraw()
         target.clear(color: CGColor(red: 0, green: 0, blue: 0, alpha: 0))
         paintPopoverBubble(in: target)
-        contentView?.draw(NSRect(x: 0, y: 0, width: frame.size.width, height: frame.size.height))
+        contentView?.display(NSRect(x: 0, y: 0, width: frame.size.width, height: frame.size.height), in: target)
         _ = target.endDraw()
     }
 
