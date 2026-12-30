@@ -318,11 +318,19 @@ extension NSMenu {
     func windowsItems(contextView: NSView) -> [WindowsMenuItem] {
         update(contextView: contextView)
         return items.map { item in
+            if item.isSeparatorItem { return .separator }
             var entry = WindowsMenuItem(title: item.title) { [weak self, weak item, weak contextView] in
                 guard let self, let item else { return }
                 self.performAction(for: item, contextView: contextView)
             }
+            if item.isSectionHeader {
+                entry.kind = .header
+                return entry
+            }
             entry.isEnabled = item.isEnabled
+            entry.subtitle = item.subtitle ?? ""
+            entry.mark = item.state == .on ? .on : item.state == .mixed ? .mixed : .none
+            entry.keys = item.shownKeys
             if let submenu = item.submenu {
                 entry.submenuProvider = { [weak contextView] in
                     guard let contextView else { return [] }
@@ -331,6 +339,22 @@ extension NSMenu {
             }
             return entry
         }
+    }
+}
+
+private extension NSMenuItem {
+    /// The keys that press the item, as they are written on a keyboard for Windows: Ctrl for Command, Win for Control.
+    var shownKeys: String {
+        guard let key = keyEquivalent.first else { return "" }
+        let flags = keyEquivalentModifierMask
+        var parts: [String] = []
+        if flags.contains(.command) { parts.append("Ctrl") }
+        if flags.contains(.control) { parts.append("Win") }
+        if flags.contains(.option) { parts.append("Alt") }
+        if flags.contains(.shift) { parts.append("Shift") }
+        let names: [Character: String] = ["\r": "Enter", "\u{1B}": "Esc", "\u{7F}": "Backspace", "\u{8}": "Backspace", "\u{F728}": "Del", "\t": "Tab",
+                                          " ": "Space", "\u{F700}": "↑", "\u{F701}": "↓", "\u{F702}": "←", "\u{F703}": "→"]
+        return (parts + [names[key] ?? key.uppercased()]).joined(separator: "+")
     }
 }
 #endif

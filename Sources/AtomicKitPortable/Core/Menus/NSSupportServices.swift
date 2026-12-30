@@ -218,6 +218,30 @@ open class NSMenuItem: @unchecked Sendable {
     public var isEnabled: Bool
     public var tag: Int
     public var submenu: NSMenu?
+    /// Whether the item shows a check, a dash or nothing beside its title (`AppKit.NSMenuItem.state`).
+    public var state = NSControl.StateValue.off
+    /// The line under the title (`AppKit.NSMenuItem.subtitle`).
+    public var subtitle: String?
+    /// Whether the item is a line between groups of items (`AppKit.NSMenuItem.isSeparatorItem`).
+    public internal(set) var isSeparatorItem = false
+    /// Whether the item is the title of a group of items (`AppKit.NSMenuItem.isSectionHeader`).
+    public internal(set) var isSectionHeader = false
+
+    /// A line between groups of items (`AppKit.NSMenuItem.separator()`).
+    open class func separator() -> NSMenuItem {
+        let item = NSMenuItem(title: "")
+        item.isSeparatorItem = true
+        item.isEnabled = false
+        return item
+    }
+
+    /// The title of a group of items, which is not chosen (`AppKit.NSMenuItem.sectionHeader(title:)`).
+    open class func sectionHeader(title: String) -> NSMenuItem {
+        let item = NSMenuItem(title: title)
+        item.isSectionHeader = true
+        item.isEnabled = false
+        return item
+    }
     #if !canImport(AppKit)
     var pendingRepresentedObject: Any?
     weak var actionTarget: AnyObject?
@@ -258,7 +282,12 @@ open class NSMenuItem: @unchecked Sendable {
 /// An application or context menu (`AppKit.NSMenu`).
 open class NSMenu: @unchecked Sendable {
     public var title: String
-    public private(set) var items: [NSMenuItem] = []
+    /// The items of the menu, in order (`AppKit.NSMenu.items`).
+    public var items: [NSMenuItem] = []
+    /// The narrowest the menu is drawn (`AppKit.NSMenu.minimumWidth`).
+    public var minimumWidth: Double = 0
+    /// The font of the titles; `nil` is the one of menus (`AppKit.NSMenu.font`).
+    public var font: NSFont!
     #if !canImport(AppKit)
     weak var menuDelegate: (any NSMenuDelegate)?
 
@@ -287,11 +316,14 @@ open class NSMenu: @unchecked Sendable {
         return item
     }
 
-    /// Pops up the context menu at the specified location in a window view.
-    @MainActor @preconcurrency
-    public func popUp(positioning item: NSMenuItem? = nil, at location: NSPoint, in view: NSView) {
+    /// Shows the menu with `item` over `location`, which is in `view`, or on the screen when there is no view, and
+    /// waits for it to close. Returns whether an item was chosen (`AppKit.NSMenu.popUp(positioning:at:in:)`).
+    @MainActor @preconcurrency @discardableResult
+    public func popUp(positioning item: NSMenuItem?, at location: NSPoint, in view: NSView?) -> Bool {
         #if os(Windows)
-        NSApplication.platform?.popUp(self, positioning: item, at: location, in: view)
+        NSApplication.platform?.popUp(self, positioning: item, at: location, in: view) ?? false
+        #else
+        false
         #endif
     }
 }

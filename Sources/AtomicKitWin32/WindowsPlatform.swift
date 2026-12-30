@@ -32,12 +32,30 @@ package final class WindowsApplicationPlatform: NSApplicationPlatform {
         cursor.show()
     }
 
-    package func popUp(_ menu: NSMenu, positioning item: NSMenuItem?, at location: AtomicKitPortable.NSPoint, in view: NSView) {
-        guard let window = view.window else { return }
-        let zero = view.actionLocation(fromWindow: .zero)
-        let entries = menu.windowsItems(contextView: view)
-        WindowsMenu.popUp(entries, at: NSPoint(x: location.x - zero.x, y: location.y - zero.y),
-                          over: item.flatMap { item in menu.items.firstIndex { $0 === item } }, in: window)
+    package func popUp(_ menu: NSMenu, positioning item: NSMenuItem?, at location: AtomicKitPortable.NSPoint, in view: NSView?) -> Bool {
+        // Without a view the place is on the screen, and the menu goes over the window in front.
+        guard let window = view?.window ?? NSApp.keyWindow ?? NSApp.windows.first,
+              let contextView = view ?? window.contentView else { return false }
+        let place: AtomicKitPortable.NSPoint
+        if let view {
+            let zero = view.actionLocation(fromWindow: .zero)
+            place = NSPoint(x: location.x - zero.x, y: location.y - zero.y)
+        } else {
+            guard let hwnd = window.hwnd else { return false }
+            var point = POINT(x: LONG(location.x.rounded()), y: LONG(location.y.rounded()))
+            ScreenToClient(hwnd, &point)
+            place = NSPoint(x: Double(point.x), y: Double(point.y))
+        }
+        var chosen = false
+        let entries = menu.windowsItems(contextView: contextView).map { entry in
+            var entry = entry
+            let action = entry.action
+            entry.action = { chosen = true; action() }
+            return entry
+        }
+        WindowsMenu.popUp(entries, at: place, over: item.flatMap { item in menu.items.firstIndex { $0 === item } },
+                          minimumWidth: menu.minimumWidth, fontSize: menu.font?.pointSize ?? 13, in: window)
+        return chosen
     }
 
     package func animate(duration: TimeInterval, step: @escaping (Double) -> Void, done: @escaping () -> Void) {

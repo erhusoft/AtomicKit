@@ -16,7 +16,7 @@ package protocol NSApplicationPlatform: AnyObject {
     /// Makes the cursor the one the pointer shows.
     func show(_ cursor: NSCursor)
     /// Shows `menu` as a context menu at `location` in `view`, and waits for it to close.
-    func popUp(_ menu: NSMenu, positioning item: NSMenuItem?, at location: NSPoint, in view: NSView)
+    func popUp(_ menu: NSMenu, positioning item: NSMenuItem?, at location: NSPoint, in view: NSView?) -> Bool
     /// Calls `step` with the progress of `duration`, from 0 to 1, and `done` when it ends.
     func animate(duration: TimeInterval, step: @escaping (Double) -> Void, done: @escaping () -> Void)
 }
