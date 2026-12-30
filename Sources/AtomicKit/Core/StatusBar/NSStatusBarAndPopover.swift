@@ -272,6 +272,15 @@ open class NSPopover {
         case maxY = 3
     }
 
+    /// The side of the popover where its arrow is, as `SwiftUI.Popover.arrowEdge`: it opens on the other side of the
+    /// anchor. An arrow on its top opens it under the anchor, and on its bottom, or none, over it.
+    public enum ArrowEdge: Sendable, Equatable {
+        case top
+        case bottom
+        case leading
+        case trailing
+    }
+
     public let isHeadless: Bool
     public var contentSize: NSSize = NSSize(width: 240, height: 180) {
         didSet {
@@ -294,17 +303,41 @@ open class NSPopover {
             #endif
         }
     }
-    public internal(set) var isShown: Bool = false
-
-    #if os(Windows)
-    var pendingAnimates = true
-
+    /// The look of what it shows, or `nil` to follow the one of the system.
+    public var appearance: NSAppearance?
+    /// Whether the popover comes in and goes away with a transition.
+    public var animates: Bool = true
     /// Told when it closes.
     public weak var delegate: (any NSPopoverDelegate)?
-    /// The look of what it shows, or `nil` to follow the one of Windows.
-    public var appearance: NSAppearance? {
-        didSet { windowsWindow?.appearance = appearance }
+    /// The view and the rect of it that it is attached to.
+    weak var positioningView: AnyObject?
+    var positioningRect = NSRect(x: 0, y: 0, width: 0, height: 0)
+    public internal(set) var isShown: Bool = false
+
+    /// Shows it beside `rect` of `view`, with its arrow on the side that `arrowEdge` names: under the anchor for an
+    /// arrow on its top, over it for one on its bottom or for none, and on the side of the horizontal edges. While it
+    /// is shown, it only follows the rect it is attached to.
+    open func show(relativeTo positioningRect: NSRect, of positioningView: AnyObject, arrowEdge: ArrowEdge?) {
+        // Above the anchor is the greater y on the Mac, and the smaller one on Windows.
+        #if canImport(AppKit)
+        let preferred: Edge = switch arrowEdge {
+        case .top: .minY
+        case .bottom, .none: .maxY
+        case .leading: .maxX
+        case .trailing: .minX
+        }
+        #else
+        let preferred: Edge = switch arrowEdge {
+        case .top: .maxY
+        case .bottom, .none: .minY
+        case .leading: .maxX
+        case .trailing: .minX
+        }
+        #endif
+        show(relativeTo: positioningRect, of: positioningView, preferredEdge: preferred)
     }
+
+    #if os(Windows)
     /// The window it is shown in, without frame and see-through but for its bubble.
     var windowsWindow: NSWindow?
     /// The view and the rect of it that it is attached to.
@@ -315,6 +348,8 @@ open class NSPopover {
 
     #if canImport(AppKit)
     private var nativePopover: AppKit.NSPopover?
+    private var nativeRelay: NativePopoverRelay?
+    nonisolated(unsafe) private var clickMonitor: Any?
     #endif
 
     public init(headless: Bool = false) {
@@ -323,10 +358,17 @@ open class NSPopover {
 
     open func show(relativeTo positioningRect: NSRect, of positioningView: AnyObject, preferredEdge: Edge) {
         self.isShown = true
+        self.positioningView = positioningView
+        self.positioningRect = positioningRect
         guard !isHeadless else { return }
         #if canImport(AppKit)
         guard let nsView = positioningView as? AppKit.NSView else { return }
         let native = ensureNativePopover()
+        // What it shows is measured for the size it asks for before the popover puts it in its window.
+        if nsView.superview == nil {
+            native.contentSize = AppKit.NSSize(width: contentSize.width, height: contentSize.height)
+            nsView.setFrameSize(native.contentSize)
+        }
         let rect = AppKit.NSRect(
             x: positioningRect.origin.x,
             y: positioningRect.origin.y,
@@ -334,6 +376,7 @@ open class NSPopover {
             height: positioningRect.size.height
         )
         native.show(relativeTo: rect, of: nsView, preferredEdge: Self.nativeEdge(preferredEdge))
+        if behavior == .transient { monitorOutsideClicks() }
         #elseif os(Windows)
         guard let view = positioningView as? NSView else { return }
         windowsShow(relativeTo: positioningRect, of: view, preferredEdge: preferredEdge)
@@ -353,6 +396,7 @@ open class NSPopover {
     open func performClose(_ sender: Any?) {
         self.isShown = false
         #if canImport(AppKit)
+        stopMonitoringClicks()
         nativePopover?.performClose(sender)
         #elseif os(Windows)
         windowsClose()
@@ -362,6 +406,7 @@ open class NSPopover {
     open func close() {
         self.isShown = false
         #if canImport(AppKit)
+        stopMonitoringClicks()
         nativePopover?.close()
         #elseif os(Windows)
         windowsClose()
@@ -372,12 +417,14 @@ open class NSPopover {
         #if canImport(AppKit)
         guard let native = nativePopover else { return }
         native.contentSize = AppKit.NSSize(width: contentSize.width, height: contentSize.height)
+        native.animates = animates
         switch behavior {
         case .applicationDefined: native.behavior = .applicationDefined
         case .transient: native.behavior = .transient
         case .semitransient: native.behavior = .semitransient
         }
         if let nsView = contentView as? AppKit.NSView {
+            if let appearance { nsView.appearance = appearance.nativeAppearance }
             let controller = native.contentViewController ?? AppKit.NSViewController()
             controller.view = nsView
             native.contentViewController = controller
@@ -393,6 +440,10 @@ open class NSPopover {
         }
         let native = AppKit.NSPopover()
         self.nativePopover = native
+        let relay = nativeRelay ?? NativePopoverRelay()
+        relay.owner = self
+        self.nativeRelay = relay
+        native.delegate = relay
         syncNativePopover()
         return native
     }
@@ -405,5 +456,80 @@ open class NSPopover {
         case .maxY: return .maxY
         }
     }
+
+    /// Watches the clicks of the app while it is shown: a transient popover closes when the pointer is pressed anywhere
+    /// else, even when the click is dispatched inside the presenting host, where the popover would keep the focus.
+    private func monitorOutsideClicks() {
+        guard clickMonitor == nil else { return }
+        clickMonitor = AppKit.NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] event in
+            MainActor.assumeIsolated {
+                self?.dismissIfOutside(event)
+            }
+            return event
+        }
+    }
+
+    private func dismissIfOutside(_ event: AppKit.NSEvent) {
+        guard isShown, let panelWindow = (contentView as? AppKit.NSView)?.window, event.window !== panelWindow else { return }
+
+        // Let the trigger process its click, so a button with a toggle binding can close the popover once.
+        if let anchor = positioningView as? AppKit.NSView, let anchorWindow = anchor.window, event.window === anchorWindow,
+           anchor.bounds.contains(anchor.convert(event.locationInWindow, from: nil)) {
+            return
+        }
+
+        // Transient popovers can keep focus when a click is dispatched inside the presenting host.
+        performClose(nil)
+    }
+
+    func stopMonitoringClicks() {
+        guard let clickMonitor else { return }
+        AppKit.NSEvent.removeMonitor(clickMonitor)
+        self.clickMonitor = nil
+    }
+
+    /// Tells the owner of the native popover when it closes, as the delegate of the popover does.
+    @MainActor private final class NativePopoverRelay: NSObject, AppKit.NSPopoverDelegate {
+        weak var owner: NSPopover?
+
+        func popoverDidClose(_ notification: Notification) {
+            guard let owner else { return }
+            owner.isShown = false
+            owner.stopMonitoringClicks()
+            owner.delegate?.popoverDidClose(Notification(name: NSPopover.didCloseNotification, object: owner))
+        }
+    }
     #endif
+}
+
+/// What tells of a popover that closes (`AppKit.NSPopoverDelegate`).
+@MainActor public protocol NSPopoverDelegate: AnyObject {
+    /// Whether a transient popover may close as the user asks.
+    func popoverShouldClose(_ popover: NSPopover) -> Bool
+    /// Receives notification after the popover closes.
+    func popoverDidClose(_ notification: Notification)
+
+    /// Receives notification before the popover closes.
+    ///
+    /// - Note: Pending in AtomicKit: The Windows popover does not dispatch this callback yet.
+    func popoverWillClose(_ notification: Notification)
+}
+
+extension NSPopoverDelegate {
+    public func popoverShouldClose(_ popover: NSPopover) -> Bool { true }
+    public func popoverDidClose(_ notification: Notification) {}
+
+    /// Receives notification before the popover closes.
+    ///
+    /// - Note: Pending in AtomicKit: Provides the default for an optional callback.
+    public func popoverWillClose(_ notification: Notification) {
+        AtomicKitPending.note("NSPopoverDelegate.popoverWillClose(_:)")
+    }
+}
+
+extension NSPopover {
+    /// Posted when a popover has closed.
+    public static let didCloseNotification = Notification.Name("NSPopoverDidCloseNotification")
 }

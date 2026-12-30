@@ -13,6 +13,8 @@ extension NSApplication {
     static var parents: [ObjectIdentifier: NSWindow] = [:]
     static var sheets: [ObjectIdentifier: NSWindow] = [:]
     static var handlers: [ObjectIdentifier: (NSApplication.ModalResponse) -> Void] = [:]
+    static var isAlert: [ObjectIdentifier: Bool] = [:]
+    static var animates: [ObjectIdentifier: Bool] = [:]
 }
 
 extension NSWindow {
@@ -25,39 +27,75 @@ extension NSWindow {
     /// Whether the window is a sheet: it has no title bar, as the sheets of the Mac.
     var isSheetWindow: Bool { styleMask.contains(.docModalWindow) }
 
-    /// Shows `sheet` hanging from the top of the content of this window, which takes no input while it is there. As on the
-    /// Mac, the sheet goes with the window when it moves. If a sheet is still over the window, it goes away at once.
-    public func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
-        if let current = attachedSheet { endSheetImmediately(current) }
+    /// Makes the window that shows a sheet or an alert over another window: able to take the keyboard, with no title
+    /// bar, as the sheets of the Mac.
+    public class func modalSheetWindow(contentRect: NSRect, isAlert: Bool) -> NSWindow {
+        let window = NSWindow(contentRect: contentRect, styleMask: [.titled, .docModalWindow], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    /// Gives the window the look of the dark or the light scheme of the system.
+    public func setWindowAppearance(isDark: Bool) {
+        appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+    }
+
+    /// Shows `sheet` over this window: it hangs from the top of the content of this window, which takes no input while
+    /// it is there, and goes with it when it moves. An alert is centered over it, with a fade and a scale when it
+    /// animates, and does not go with Escape or a click outside, for this window takes no input. If a sheet is still
+    /// over the window, it goes away at once.
+    public func presentSheet(_ sheet: NSWindow, isAlert: Bool = false, animates: Bool = true, onCancel: (() -> Void)? = nil,
+                             completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        if let current = attachedSheet { dismissSheetImmediately(current) }
         guard let hwnd, let sheetHwnd = sheet.hwnd else { return }
         WindowsSheets.sheets[ObjectIdentifier(self)] = sheet
         WindowsSheets.parents[ObjectIdentifier(sheet)] = self
+        WindowsSheets.isAlert[ObjectIdentifier(sheet)] = isAlert
+        WindowsSheets.animates[ObjectIdentifier(sheet)] = animates
         if let handler { WindowsSheets.handlers[ObjectIdentifier(sheet)] = handler }
         // Owned by the window: always over it, out of the taskbar, and minimized with it.
         let exStyle = GetWindowLongPtrW(sheetHwnd, GWL_EXSTYLE) & ~LONG_PTR(WS_EX_APPWINDOW)
         SetWindowLongPtrW(sheetHwnd, GWL_EXSTYLE, exStyle)
         SetWindowLongPtrW(sheetHwnd, GWLP_HWNDPARENT, LONG_PTR(Int(bitPattern: UnsafeRawPointer(hwnd))))
+        if isAlert {
+            sheet.titleVisibility = .hidden
+            sheet.standardWindowButton(.closeButton)?.isHidden = true
+            sheet.standardWindowButton(.miniaturizeButton)?.isHidden = true
+            sheet.standardWindowButton(.zoomButton)?.isHidden = true
+        }
         placeAttachedSheet()
         EnableWindow(hwnd, false)
         InvalidateRect(hwnd, nil, false)
         UpdateWindow(hwnd)
         sheet.makeKeyAndOrderFront(nil)
+        if animates {
+            if isAlert {
+                sheet.animateIn(fadeFrom: 0, scaleFrom: 0.92, duration: 0.17)
+            } else {
+                sheet.animateIn(fadeFrom: 0, offsetY: 20, duration: 0.2)
+            }
+        }
     }
 
     /// Takes a sheet off this window at once, without its ending animation: when another one takes its place.
-    private func endSheetImmediately(_ sheet: NSWindow) {
+    private func dismissSheetImmediately(_ sheet: NSWindow) {
         WindowsSheets.sheets[ObjectIdentifier(self)] = nil
         WindowsSheets.parents[ObjectIdentifier(sheet)] = nil
+        WindowsSheets.isAlert[ObjectIdentifier(sheet)] = nil
+        WindowsSheets.animates[ObjectIdentifier(sheet)] = nil
         let handler = WindowsSheets.handlers.removeValue(forKey: ObjectIdentifier(sheet))
         sheet.orderOut(nil)
         handler?(.cancel)
     }
 
-    /// Takes `sheet` off this window, which takes input again, and tells whoever began it.
-    public func endSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse = .cancel) {
+    /// Takes `sheet` off this window, which takes input again, and tells whoever began it. It fades away while it goes,
+    /// and the alert scales down around its middle.
+    public func dismissSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse = .cancel) {
         guard attachedSheet === sheet else { return }
         WindowsSheets.sheets[ObjectIdentifier(self)] = nil
         WindowsSheets.parents[ObjectIdentifier(sheet)] = nil
+        let isAlert = WindowsSheets.isAlert.removeValue(forKey: ObjectIdentifier(sheet)) ?? false
+        let animates = WindowsSheets.animates.removeValue(forKey: ObjectIdentifier(sheet)) ?? true
         let handler = WindowsSheets.handlers.removeValue(forKey: ObjectIdentifier(sheet))
         if let hwnd {
             // Before the sheet goes, so that Windows gives this window the focus and not another app.
@@ -66,9 +104,34 @@ extension NSWindow {
             SetForegroundWindow(hwnd)
             SetFocus(hwnd)
         }
-        sheet.orderOut(nil)
-        makeKey()
-        handler?(returnCode)
+        if animates {
+            sheet.animateOut(scaleTo: isAlert ? 0.94 : 1, duration: 0.15) { [weak self] in
+                self?.makeKey()
+                handler?(returnCode)
+            }
+        } else {
+            sheet.orderOut(nil)
+            makeKey()
+            handler?(returnCode)
+        }
+    }
+
+    /// Puts the sheet or the alert at `size`, in the middle of the window it is over.
+    public func resizeAttachedSheet(to size: NSSize) {
+        let old = screenFrame
+        guard old.size != size else { return }
+        // The window it is over puts it in its middle.
+        setFrame(NSRect(origin: old.origin, size: size), display: true)
+    }
+
+    /// Shows `sheet` hanging from the top of the content of this window, as `presentSheet` does without an alert.
+    public func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+        presentSheet(sheet, isAlert: false, animates: false, completionHandler: handler)
+    }
+
+    /// Takes `sheet` off this window, as `dismissSheet` does without an animation.
+    public func endSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse = .cancel) {
+        dismissSheet(sheet, returnCode: returnCode)
     }
 
     /// Puts the sheet in the middle of the window, as the Mac does.
@@ -121,6 +184,8 @@ extension NSWindow {
             let sheetKey = ObjectIdentifier(sheet)
             WindowsSheets.parents[sheetKey] = nil
             WindowsSheets.handlers[sheetKey] = nil
+            WindowsSheets.isAlert[sheetKey] = nil
+            WindowsSheets.animates[sheetKey] = nil
         }
         if let parent = WindowsSheets.parents.removeValue(forKey: key) {
             if WindowsSheets.sheets[ObjectIdentifier(parent)] === self {

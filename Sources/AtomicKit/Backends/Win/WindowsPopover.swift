@@ -7,36 +7,6 @@ import AtomicGraphics
 // arrow are seen. It can go past the edges of the window it comes from, it goes with it when it moves, and a transient
 // one closes when the pointer is pressed anywhere else or Escape is pressed.
 
-/// What tells of a popover that closes (`AppKit.NSPopoverDelegate`).
-@MainActor public protocol NSPopoverDelegate: AnyObject {
-    /// Whether a transient popover may close as the user asks.
-    func popoverShouldClose(_ popover: NSPopover) -> Bool
-    /// Receives notification after the popover closes.
-    func popoverDidClose(_ notification: Notification)
-
-    /// Receives notification before the popover closes.
-    ///
-    /// - Note: Pending in AtomicKit: The Windows popover does not dispatch this callback yet.
-    func popoverWillClose(_ notification: Notification)
-}
-
-extension NSPopoverDelegate {
-    public func popoverShouldClose(_ popover: NSPopover) -> Bool { true }
-    public func popoverDidClose(_ notification: Notification) {}
-
-    /// Receives notification before the popover closes.
-    ///
-    /// - Note: Pending in AtomicKit: Provides the default for an optional callback.
-    public func popoverWillClose(_ notification: Notification) {
-        AtomicKitPending.note("NSPopoverDelegate.popoverWillClose(_:)")
-    }
-}
-
-extension NSPopover {
-    /// Posted when a popover has closed.
-    public static let didCloseNotification = Notification.Name("NSPopoverDidCloseNotification")
-}
-
 /// The sizes of the bubble, as the drawn popovers of AtomicUI have them.
 enum WindowsPopoverMetrics {
     static let cornerRadius = 10.0

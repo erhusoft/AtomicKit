@@ -265,6 +265,10 @@ open class NSWindow: NSResponder {
     /// Whether the window keeps the app from quitting while it is shown, as the sheets and alerts that are not over yet.
     public var preventsApplicationTerminationWhenModal: Bool = false
 
+    /// Whether the window is drawn without transparency. The sheets and alerts are not, so that their edges go with the
+    /// roundness of the system.
+    public var isOpaque: Bool = true
+
     public var toolbar: NSToolbar? {
         get {
             #if canImport(AppKit)
