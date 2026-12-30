@@ -842,6 +842,7 @@ open class NSWindow: NSResponder {
             timestamp: event.timestamp,
             windowNumber: event.windowNumber,
             characters: event.characters,
+            charactersIgnoringModifiers: event.charactersIgnoringModifiers,
             keyCode: event.keyCode,
             deltaX: event.deltaX,
             deltaY: event.deltaY,

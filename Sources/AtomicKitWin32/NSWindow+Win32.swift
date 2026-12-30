@@ -553,8 +553,10 @@ extension NSWindow {
             var typed: [UInt16] = [], next = MSG()
             let characters = uMsg == UINT(WM_KEYDOWN) ? UINT(WM_CHAR) : UINT(WM_SYSCHAR)
             while PeekMessageW(&next, hwnd, characters, characters, UINT(PM_REMOVE)) { typed.append(UInt16(truncatingIfNeeded: next.wParam)) }
+            // The key comes as on the Mac: its number there, and the characters AppKit gives it.
             let event = NSEvent(type: .keyDown, location: .zero, modifierFlags: WindowsEventLoop.modifiers, timestamp: WindowsEventLoop.time,
-                                characters: typed.isEmpty ? nil : String(decoding: typed, as: UTF16.self), keyCode: UInt16(truncatingIfNeeded: wParam))
+                                characters: WindowsKeys.typed(wParam, lParam, typed),
+                                charactersIgnoringModifiers: WindowsKeys.ignoringModifiers(wParam, lParam), keyCode: WindowsKeys.code(wParam))
             event.isARepeat = lParam & (1 << 30) != 0
             window.sendEvent(event)
             // Alt+F4 and the like are of the system.
@@ -567,8 +569,9 @@ extension NSWindow {
             return 0
 
         case UINT(WM_KEYUP):
+            let characters = WindowsKeys.ignoringModifiers(wParam, lParam)
             window.sendEvent(NSEvent(type: .keyUp, location: .zero, modifierFlags: WindowsEventLoop.modifiers, timestamp: WindowsEventLoop.time,
-                                     keyCode: UInt16(truncatingIfNeeded: wParam)))
+                                     characters: characters, keyCode: WindowsKeys.code(wParam)))
             return 0
 
         case UINT(WM_SIZE):

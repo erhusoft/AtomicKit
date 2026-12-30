@@ -57,6 +57,8 @@ public final class NSEvent: @unchecked Sendable {
     public let timestamp: TimeInterval
     public let windowNumber: Int
     public let characters: String?
+    /// The characters of the key with no modifier but Shift (`AppKit.NSEvent.charactersIgnoringModifiers`).
+    public let charactersIgnoringModifiers: String?
     public let keyCode: UInt16
     public let deltaX: Double
     public let deltaY: Double
@@ -82,6 +84,7 @@ public final class NSEvent: @unchecked Sendable {
         timestamp: TimeInterval = 0,
         windowNumber: Int = 0,
         characters: String? = nil,
+        charactersIgnoringModifiers: String? = nil,
         keyCode: UInt16 = 0,
         deltaX: Double = 0,
         deltaY: Double = 0,
@@ -93,6 +96,7 @@ public final class NSEvent: @unchecked Sendable {
         self.timestamp = timestamp
         self.windowNumber = windowNumber
         self.characters = characters
+        self.charactersIgnoringModifiers = charactersIgnoringModifiers ?? characters
         self.keyCode = keyCode
         self.deltaX = deltaX
         self.deltaY = deltaY
