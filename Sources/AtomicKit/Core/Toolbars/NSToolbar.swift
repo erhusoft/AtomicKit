@@ -24,53 +24,14 @@ open class NSToolbarItem {
     }
 
     #if !canImport(AppKit)
-    private var pendingIsBordered: Bool = false
+    /// Whether the item is shown with a border (`AppKit.NSToolbarItem.isBordered`).
+    open var isBordered: Bool = false
 
-    /// Whether the item should be shown with a border.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var isBordered: Bool {
-        get {
-            AtomicKitPending.note("NSToolbarItem.isBordered")
-            return pendingIsBordered
-        }
-        set {
-            AtomicKitPending.note("NSToolbarItem.isBordered")
-            pendingIsBordered = newValue
-        }
-    }
+    /// The recipient of the toolbar action (`AppKit.NSToolbarItem.target`).
+    open weak var target: AnyObject?
 
-    private weak var pendingTarget: AnyObject?
-
-    /// The recipient of the toolbar action.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value. Invoking the action requires a Swift action dispatch mechanism.
-    open var target: AnyObject? {
-        get {
-            AtomicKitPending.note("NSToolbarItem.target")
-            return pendingTarget
-        }
-        set {
-            AtomicKitPending.note("NSToolbarItem.target")
-            pendingTarget = newValue
-        }
-    }
-
-    private var pendingAction: Selector?
-
-    /// The selector sent by the toolbar item.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value. Invoking the action requires a Swift action dispatch mechanism.
-    open var action: Selector? {
-        get {
-            AtomicKitPending.note("NSToolbarItem.action")
-            return pendingAction
-        }
-        set {
-            AtomicKitPending.note("NSToolbarItem.action")
-            pendingAction = newValue
-        }
-    }
+    /// The selector sent by the toolbar item (`AppKit.NSToolbarItem.action`).
+    open var action: Selector?
     #endif
 
     public let itemIdentifier: Identifier

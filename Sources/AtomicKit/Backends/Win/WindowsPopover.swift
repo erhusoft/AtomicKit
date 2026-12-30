@@ -140,6 +140,9 @@ extension NSPopover {
     /// Hides it and tells the delegate.
     func windowsClose() {
         guard let index = WindowsPopovers.shown.firstIndex(where: { $0 === self }) else { return }
+        let willClose = Notification(name: NSPopover.willCloseNotification, object: self)
+        delegate?.popoverWillClose(willClose)
+        NotificationCenter.default.post(willClose)
         WindowsPopovers.shown.remove(at: index)
         guard let window = windowsWindow else { return }
         let wasActive = window.hwnd != nil && GetActiveWindow() == window.hwnd

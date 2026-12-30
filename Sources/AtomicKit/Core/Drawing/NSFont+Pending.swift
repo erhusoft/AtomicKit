@@ -3,12 +3,14 @@ import Foundation
 import AtomicGraphics
 
 extension NSFont {
-    /// Returns the system font size for a control size category.
-    ///
-    /// - Note: Pending in AtomicKit: Returns a readable default until system font metrics are wired up.
+    /// Returns the system font size for a control size category (`AppKit.NSFont.systemFontSize(for:)`).
     public static func systemFontSize(for controlSize: NSControl.ControlSize) -> AtomicGraphics.CGFloat {
-        AtomicKitPending.note("NSFont.systemFontSize(for:)")
-        return 13
+        switch controlSize {
+        case .mini: return 9
+        case .small: return 11
+        case .regular, .large: return 13
+        case .extraLarge: return 15
+        }
     }
 }
 #endif

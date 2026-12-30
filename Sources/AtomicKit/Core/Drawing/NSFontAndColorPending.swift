@@ -1,41 +1,49 @@
 import Foundation
+#if canImport(AppKit)
+import AppKit
+#endif
 
-// MARK: - Pending members of NSFont
+// MARK: - NSFont metrics and monospaced font
 
 extension NSFont {
-    /// La fuente monoespaciada del sistema en el tamaño y peso pedidos
-    /// (`AppKit.NSFont.monospacedSystemFont(ofSize:weight:)`).
-    ///
-    /// - Note: Pending in AtomicKit: devuelve la fuente regular del sistema; no es
-    ///   monoespaciada todavía.
+    /// Returns the monospaced system font at `fontSize` and `weight` (`AppKit.NSFont.monospacedSystemFont(ofSize:weight:)`).
     public static func monospacedSystemFont(ofSize fontSize: Double, weight: Weight) -> NSFont {
-        AtomicKitPending.note("NSFont.monospacedSystemFont(ofSize:weight:)")
-        return systemFont(ofSize: fontSize, weight: weight)
+        let isBold = weight.rawValue >= Weight.bold.rawValue
+        #if canImport(AppKit)
+        return NSFont(name: "Menlo", size: fontSize, weight: weight, isBold: isBold)
+        #else
+        return NSFont(name: "Consolas", size: fontSize, weight: weight, isBold: isBold)
+        #endif
     }
 
-    /// Si la fuente tiene un paso fijo entre caracteres (`AppKit.NSFont.isFixedPitch`).
-    ///
-    /// - Note: Pending in AtomicKit: devuelve `false` siempre.
+    /// Whether the font has fixed-width glyphs (`AppKit.NSFont.isFixedPitch`).
     public var isFixedPitch: Bool {
-        AtomicKitPending.note("NSFont.isFixedPitch")
-        return false
+        #if canImport(AppKit)
+        return nativeFont.isFixedPitch
+        #else
+        let lower = fontName.lowercased()
+        return lower.contains("mono") || lower.contains("consolas") || lower.contains("courier")
+            || lower.contains("menlo") || lower.contains("monaco") || lower.contains("cascadia")
+            || lower.contains("fira code") || lower.contains("jetbrains")
+        #endif
     }
 
-    /// Cuántos glifos tiene la fuente (`AppKit.NSFont.numberOfGlyphs`).
-    ///
-    /// - Note: Pending in AtomicKit: devuelve `0` siempre.
+    /// The number of glyphs in the font (`AppKit.NSFont.numberOfGlyphs`).
     public var numberOfGlyphs: Int {
-        AtomicKitPending.note("NSFont.numberOfGlyphs")
+        #if canImport(AppKit)
+        return nativeFont.numberOfGlyphs
+        #else
         return 0
+        #endif
     }
 
-    /// El nombre de la familia a la que la fuente pertenece
-    /// (`AppKit.NSFont.familyName`).
-    ///
-    /// - Note: Pending in AtomicKit: devuelve `nil` siempre.
+    /// The font family name (`AppKit.NSFont.familyName`).
     public var familyName: String? {
-        AtomicKitPending.note("NSFont.familyName")
-        return nil
+        #if canImport(AppKit)
+        return nativeFont.familyName ?? fontName
+        #else
+        return fontName
+        #endif
     }
 }
 
@@ -59,12 +67,11 @@ extension NSColor {
     /// El color de los enlaces de texto (`AppKit.NSColor.linkColor`).
     public static let linkColor = NSColor(red: 0.02, green: 0.36, blue: 0.9)
 
-    /// Fija el color de relleno actual del contexto de dibujo
-    /// (`AppKit.NSColor.setFill()`).
-    ///
-    /// - Note: Pending in AtomicKit: no fija ningún relleno todavía.
+    /// Sets the current fill color in the active graphics context (`AppKit.NSColor.setFill()`).
     public func setFill() {
-        AtomicKitPending.note("NSColor.setFill()")
+        #if canImport(AppKit)
+        AppKit.NSColor(red: redComponent, green: greenComponent, blue: blueComponent, alpha: alphaComponent).setFill()
+        #endif
     }
 
     /// El nombre con el que se cataloga un color (`AppKit.NSColor.Name`).

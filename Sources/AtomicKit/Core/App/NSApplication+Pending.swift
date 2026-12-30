@@ -1,16 +1,17 @@
 import Foundation
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(WinSDK)
+import WinSDK
+#endif
 
-// MARK: - Pending members of NSApplication
+// MARK: - NSApplication appearance, menu, and termination
 
 extension NSApplication {
-    /// Lo que la app contesta cuando el sistema le pide terminar
-    /// (`AppKit.NSApplication.TerminateReply`). Sus casos guardan los valores de AppKit.
+    /// Reply returned by `applicationShouldTerminate(_:)` (`AppKit.NSApplication.TerminateReply`).
     public enum TerminateReply: Int, Sendable {
-        /// La app acepta terminar ahora.
         case terminateNow = 0
-        /// La app pide esperar: terminará más tarde por su cuenta.
         case terminateCancel = 1
-        /// La app terminará más tarde; el aviso de cierre se rehace entonces.
         case terminateLater = 2
     }
 
@@ -20,46 +21,53 @@ extension NSApplication {
         set { pendingMainWindow = newValue }
     }
 
-    /// El menú principal de la app, el que muestra la barra del sistema
-    /// (`AppKit.NSApplication.mainMenu`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; la barra de Windows no
-    ///   se construye a partir de él todavía.
+    /// The application's main menu bar (`AppKit.NSApplication.mainMenu`).
     public var mainMenu: NSMenu? {
-        get { AtomicKitPending.note("NSApplication.mainMenu"); return pendingMainMenu }
-        set {
-            AtomicKitPending.note("NSApplication.mainMenu")
-            pendingMainMenu = newValue
-        }
+        get { pendingMainMenu }
+        set { pendingMainMenu = newValue }
     }
 
-    /// El aspecto con el que la app dibuja sus controles
-    /// (`AppKit.NSApplication.effectiveAppearance`).
-    ///
-    /// - Note: Pending in AtomicKit: devuelve una apariencia clara fija; no sigue al
-    ///   aspecto elegido del sistema todavía.
+    /// The effective appearance currently in use by the application (`AppKit.NSApplication.effectiveAppearance`).
     public var effectiveAppearance: NSAppearance {
-        AtomicKitPending.note("NSApplication.effectiveAppearance")
-        return NSAppearance(named: .aqua) ?? NSAppearance(named: .darkAqua)!
+        if let pendingAppearance { return pendingAppearance }
+        #if canImport(AppKit)
+        let isDark = AppKit.NSApp?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        return NSAppearance(named: isDark ? .darkAqua : .aqua)!
+        #elseif canImport(WinSDK)
+        return NSAppearance(named: WindowsAppearance.isDark ? .darkAqua : .aqua)!
+        #else
+        return NSAppearance(named: .aqua)!
+        #endif
     }
 
-    /// El aspecto que la app pide para sus controles (`AppKit.NSApplication.appearance`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; no cambia el aspecto de
-    ///   los controles todavía.
+    /// The appearance explicitly requested for the application (`AppKit.NSApplication.appearance`).
     public var appearance: NSAppearance? {
-        get { AtomicKitPending.note("NSApplication.appearance"); return pendingAppearance }
+        get { pendingAppearance }
         set {
-            AtomicKitPending.note("NSApplication.appearance")
             pendingAppearance = newValue
+            #if canImport(AppKit)
+            AppKit.NSApp?.appearance = newValue?.nativeAppearance
+            #elseif canImport(WinSDK)
+            for window in windows {
+                if let hwnd = window.hwnd {
+                    window.updateDwmDarkMode(hwnd)
+                    window.contentView?.viewDidChangeEffectiveAppearance()
+                    window.toolbarAppearanceDidChange()
+                    InvalidateRect(hwnd, nil, false)
+                }
+            }
+            #endif
         }
     }
 
-    /// Pide a la app que termine (`AppKit.NSApplication.terminate(_:)`).
-    ///
-    /// - Note: Pending in AtomicKit: no hace nada todavía; el cierre de la app pasa por
-    ///   otras vías.
+    /// Terminates the application cleanly (`AppKit.NSApplication.terminate(_:)`).
     public func terminate(_ sender: Any?) {
-        AtomicKitPending.note("NSApplication.terminate(_:)")
+        #if canImport(AppKit)
+        if let nativeApp = AppKit.NSApp {
+            nativeApp.terminate(sender)
+            return
+        }
+        #endif
+        stop(sender)
     }
 }

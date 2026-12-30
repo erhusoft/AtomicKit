@@ -1,120 +1,96 @@
 #if !canImport(AppKit)
 import Foundation
+#if canImport(WinSDK)
+import WinSDK
+#endif
 
-/// A dialog that presents a message and lets the user choose a response.
-///
-/// - Note: Pending in AtomicKit: Stores alert configuration and returns a cancellation response.
+/// A dialog that presents a message and lets the user choose a response (`AppKit.NSAlert`).
 @MainActor
 open class NSAlert: NSObject {
     /// The severity of the message.
     public enum Style: UInt, Sendable {
-        /// Indicates an issue that needs attention.
         case warning = 0
-        /// Presents general information.
         case informational = 1
-        /// Highlights a serious problem.
         case critical = 2
     }
 
-    private var pendingMessageText: String = ""
-
     /// The heading of the alert.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var messageText: String {
-        get {
-            AtomicKitPending.note("NSAlert.messageText")
-            return pendingMessageText
-        }
-        set {
-            AtomicKitPending.note("NSAlert.messageText")
-            pendingMessageText = newValue
-        }
-    }
-
-    private var pendingInformativeText: String = ""
+    open var messageText: String = ""
 
     /// Additional detail below the heading.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var informativeText: String {
-        get {
-            AtomicKitPending.note("NSAlert.informativeText")
-            return pendingInformativeText
-        }
-        set {
-            AtomicKitPending.note("NSAlert.informativeText")
-            pendingInformativeText = newValue
-        }
-    }
-
-    private var pendingAlertStyle: NSAlert.Style = .warning
+    open var informativeText: String = ""
 
     /// The severity used to present the alert.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var alertStyle: NSAlert.Style {
-        get {
-            AtomicKitPending.note("NSAlert.alertStyle")
-            return pendingAlertStyle
-        }
-        set {
-            AtomicKitPending.note("NSAlert.alertStyle")
-            pendingAlertStyle = newValue
-        }
-    }
+    open var alertStyle: NSAlert.Style = .warning
 
-    private var pendingButtons: [NSButton] = []
+    private var storedButtons: [NSButton] = []
 
     /// The buttons added to the alert, in insertion order.
-    ///
-    /// - Note: Pending in AtomicKit: Returns the stored buttons.
-    open var buttons: [NSButton] {
-        AtomicKitPending.note("NSAlert.buttons")
-        return pendingButtons
-    }
+    open var buttons: [NSButton] { storedButtons }
 
     /// Creates an empty alert.
-    ///
-    /// - Note: Pending in AtomicKit: Creates an alert configuration.
     public override init() {
-        AtomicKitPending.note("NSAlert.init()")
         super.init()
     }
 
     /// Creates an alert for an error.
-    ///
-    /// - Note: Pending in AtomicKit: Uses the error description as the heading.
     public convenience init(error: any Error) {
-        AtomicKitPending.note("NSAlert.init(error:)")
         self.init()
-        pendingMessageText = error.localizedDescription
+        messageText = error.localizedDescription
     }
 
     /// Adds a response button with the given title.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the button. Handling its activation requires a native dialog and an action dispatch mechanism.
     @discardableResult
     open func addButton(withTitle title: String) -> NSButton {
-        AtomicKitPending.note("NSAlert.addButton(withTitle:)")
         let button = NSButton(frame: .zero)
         button.title = title
-        pendingButtons.append(button)
+        storedButtons.append(button)
         return button
     }
 
-    /// Presents the dialog and waits for a response.
-    ///
-    /// - Note: Pending in AtomicKit: Returns cancellation immediately.
+    /// Presents the dialog modally and returns the user's chosen response.
     @discardableResult
     open func runModal() -> NSApplication.ModalResponse {
-        AtomicKitPending.note("NSAlert.runModal()")
+        #if canImport(WinSDK)
+        let owner = NSApplication.shared.keyWindow?.hwnd
+        let caption = messageText.isEmpty ? "Alert" : messageText
+        let body = informativeText.isEmpty ? messageText : informativeText
+        var flags: UINT = switch alertStyle {
+        case .warning: UINT(MB_ICONWARNING)
+        case .informational: UINT(MB_ICONINFORMATION)
+        case .critical: UINT(MB_ICONERROR)
+        }
+        switch storedButtons.count {
+        case 0, 1: flags |= UINT(MB_OK)
+        case 2: flags |= UINT(MB_OKCANCEL)
+        default: flags |= UINT(MB_YESNOCANCEL)
+        }
+        let result: Int32 = body.withCString(encodedAs: UTF16.self) { bodyPtr in
+            caption.withCString(encodedAs: UTF16.self) { captionPtr in
+                MessageBoxW(owner, bodyPtr, captionPtr, flags)
+            }
+        }
+        switch result {
+        case IDOK, IDYES: return .alertFirstButtonReturn
+        case IDNO: return .alertSecondButtonReturn
+        case IDCANCEL:
+            return storedButtons.count == 2 ? .alertSecondButtonReturn
+                : storedButtons.count >= 3 ? .alertThirdButtonReturn
+                : .cancel
+        default: return .cancel
+        }
+        #else
         return .cancel
+        #endif
     }
 }
 
 extension NSApplication.ModalResponse {
     /// The response associated with the first button added to an alert.
     public static let alertFirstButtonReturn = Self(rawValue: 1000)
+    /// The response associated with the second button added to an alert.
+    public static let alertSecondButtonReturn = Self(rawValue: 1001)
+    /// The response associated with the third button added to an alert.
+    public static let alertThirdButtonReturn = Self(rawValue: 1002)
 }
 #endif

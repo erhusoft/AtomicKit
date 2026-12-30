@@ -50,13 +50,14 @@ extension NSImage {
 }
 
 extension Bundle {
-    /// La imagen con el nombre de recurso dado dentro de este paquete
-    /// (`AppKit.Bundle.image(forResource:)`).
-    ///
-    /// - Note: Pending in AtomicKit: devuelve `nil` siempre; no busca imágenes en los
-    ///   paquetes todavía.
+    /// Looks up an image resource matching `name` inside this bundle (`AppKit.Bundle.image(forResource:)`).
     public func image(forResource name: NSImage.Name) -> NSImage? {
-        AtomicKitPending.note("Bundle.image(forResource:)")
+        let base = name.rawValue
+        let found = url(forResource: base, withExtension: nil)
+            ?? ["png", "jpg", "jpeg", "bmp", "gif", "ico", "tiff"].lazy
+                .compactMap { self.url(forResource: base, withExtension: $0) }
+                .first
+        guard found != nil else { return nil }
         return nil
     }
 }

@@ -25,59 +25,17 @@ open class NSToolbarItemGroup: NSToolbarItem {
         case momentary = 2
     }
 
-    private var pendingSubitems: [NSToolbarItem] = []
+    /// The commands that belong to the group (`AppKit.NSToolbarItemGroup.subitems`).
+    open var subitems: [NSToolbarItem] = []
 
-    /// The commands that belong to the group.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var subitems: [NSToolbarItem] {
-        get {
-            AtomicKitPending.note("NSToolbarItemGroup.subitems")
-            return pendingSubitems
-        }
-        set {
-            AtomicKitPending.note("NSToolbarItemGroup.subitems")
-            pendingSubitems = newValue
-        }
-    }
+    /// The presentation of the group (`AppKit.NSToolbarItemGroup.controlRepresentation`).
+    open var controlRepresentation: NSToolbarItemGroup.ControlRepresentation = .automatic
 
-    private var pendingControlRepresentation: NSToolbarItemGroup.ControlRepresentation = .automatic
-
-    /// The presentation of the group.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var controlRepresentation: NSToolbarItemGroup.ControlRepresentation {
-        get {
-            AtomicKitPending.note("NSToolbarItemGroup.controlRepresentation")
-            return pendingControlRepresentation
-        }
-        set {
-            AtomicKitPending.note("NSToolbarItemGroup.controlRepresentation")
-            pendingControlRepresentation = newValue
-        }
-    }
-
-    private var pendingSelectionMode: NSToolbarItemGroup.SelectionMode = .selectOne
-
-    /// The selection rule for the group.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var selectionMode: NSToolbarItemGroup.SelectionMode {
-        get {
-            AtomicKitPending.note("NSToolbarItemGroup.selectionMode")
-            return pendingSelectionMode
-        }
-        set {
-            AtomicKitPending.note("NSToolbarItemGroup.selectionMode")
-            pendingSelectionMode = newValue
-        }
-    }
+    /// The selection rule for the group (`AppKit.NSToolbarItemGroup.selectionMode`).
+    open var selectionMode: NSToolbarItemGroup.SelectionMode = .selectOne
 
     /// Creates an empty toolbar group.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the identifier and empty group configuration.
     public override init(itemIdentifier: NSToolbarItem.Identifier) {
-        AtomicKitPending.note("NSToolbarItemGroup.init(itemIdentifier:)")
         super.init(itemIdentifier: itemIdentifier)
     }
 }

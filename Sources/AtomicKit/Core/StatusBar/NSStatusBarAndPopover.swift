@@ -501,11 +501,20 @@ open class NSPopover {
     @MainActor private final class NativePopoverRelay: NSObject, AppKit.NSPopoverDelegate {
         weak var owner: NSPopover?
 
+        func popoverWillClose(_ notification: Notification) {
+            guard let owner else { return }
+            let notice = Notification(name: NSPopover.willCloseNotification, object: owner)
+            owner.delegate?.popoverWillClose(notice)
+            NotificationCenter.default.post(notice)
+        }
+
         func popoverDidClose(_ notification: Notification) {
             guard let owner else { return }
             owner.isShown = false
             owner.stopMonitoringClicks()
-            owner.delegate?.popoverDidClose(Notification(name: NSPopover.didCloseNotification, object: owner))
+            let notice = Notification(name: NSPopover.didCloseNotification, object: owner)
+            owner.delegate?.popoverDidClose(notice)
+            NotificationCenter.default.post(notice)
         }
     }
     #endif
@@ -519,24 +528,18 @@ open class NSPopover {
     func popoverDidClose(_ notification: Notification)
 
     /// Receives notification before the popover closes.
-    ///
-    /// - Note: Pending in AtomicKit: The Windows popover does not dispatch this callback yet.
     func popoverWillClose(_ notification: Notification)
 }
 
 extension NSPopoverDelegate {
     public func popoverShouldClose(_ popover: NSPopover) -> Bool { true }
     public func popoverDidClose(_ notification: Notification) {}
-
-    /// Receives notification before the popover closes.
-    ///
-    /// - Note: Pending in AtomicKit: Provides the default for an optional callback.
-    public func popoverWillClose(_ notification: Notification) {
-        AtomicKitPending.note("NSPopoverDelegate.popoverWillClose(_:)")
-    }
+    public func popoverWillClose(_ notification: Notification) {}
 }
 
 extension NSPopover {
+    /// Posted before a popover closes.
+    public static let willCloseNotification = Notification.Name("NSPopoverWillCloseNotification")
     /// Posted when a popover has closed.
     public static let didCloseNotification = Notification.Name("NSPopoverDidCloseNotification")
 }
