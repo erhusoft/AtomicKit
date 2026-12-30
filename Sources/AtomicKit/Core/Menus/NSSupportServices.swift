@@ -3,9 +3,6 @@ import AtomicGraphics
 #if canImport(AppKit)
 import AppKit
 #endif
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 // MARK: - Screen
 
@@ -65,8 +62,8 @@ public final class NSPasteboard: @unchecked Sendable {
     public var changeCount: Int {
         #if canImport(AppKit)
         if bridgesSystemPasteboard { return AppKit.NSPasteboard.general.changeCount }
-        #elseif canImport(WinSDK)
-        if bridgesSystemPasteboard { return Int(GetClipboardSequenceNumber()) }
+        #else
+        if bridgesSystemPasteboard, let system = NSPasteboard.system { return system.changeCount }
         #endif
         lock.lock()
         defer { lock.unlock() }
@@ -123,11 +120,8 @@ public final class NSPasteboard: @unchecked Sendable {
         if bridgesSystemPasteboard {
             return AppKit.NSPasteboard.general.clearContents()
         }
-        #elseif canImport(WinSDK)
-        if OpenClipboard(nil) {
-            EmptyClipboard()
-            CloseClipboard()
-        }
+        #else
+        if bridgesSystemPasteboard { NSPasteboard.system?.clear() }
         #endif
         return 1
     }
@@ -145,20 +139,9 @@ public final class NSPasteboard: @unchecked Sendable {
         if bridgesSystemPasteboard {
             return AppKit.NSPasteboard.general.setString(string, forType: AppKit.NSPasteboard.PasteboardType(type.rawValue))
         }
-        #elseif canImport(WinSDK)
-        if type == .string && OpenClipboard(nil) {
-            EmptyClipboard()
-            let utf16 = Array(string.utf16) + [0]
-            let byteCount = utf16.count * MemoryLayout<UInt16>.stride
-            if let hGlobal = GlobalAlloc(UINT(GHND), numericCast(byteCount)) {
-                if let pGlobal = GlobalLock(hGlobal) {
-                    _ = memcpy(pGlobal, utf16, byteCount)
-                    GlobalUnlock(hGlobal)
-                    SetClipboardData(UINT(CF_UNICODETEXT), hGlobal)
-                }
-            }
-            CloseClipboard()
-            return true
+        #else
+        if bridgesSystemPasteboard, type == .string, let system = NSPasteboard.system {
+            return system.setString(string)
         }
         #endif
         return true
@@ -170,17 +153,9 @@ public final class NSPasteboard: @unchecked Sendable {
         if bridgesSystemPasteboard {
             return AppKit.NSPasteboard.general.string(forType: AppKit.NSPasteboard.PasteboardType(type.rawValue))
         }
-        #elseif canImport(WinSDK)
-        if type == .string && OpenClipboard(nil) {
-            defer { CloseClipboard() }
-            if let hData = GetClipboardData(UINT(CF_UNICODETEXT)) {
-                if let pData = GlobalLock(hData) {
-                    let wStr = pData.assumingMemoryBound(to: UInt16.self)
-                    let result = String(decodingCString: wStr, as: UTF16.self)
-                    GlobalUnlock(hData)
-                    return result
-                }
-            }
+        #else
+        if bridgesSystemPasteboard, type == .string, let system = NSPasteboard.system {
+            return system.string()
         }
         #endif
 
@@ -206,6 +181,21 @@ public final class NSPasteboard: @unchecked Sendable {
         return inMemoryStorage[type]
     }
 }
+
+#if !canImport(AppKit)
+/// The clipboard of the system, for the pasteboards that bridge it. The backend installs it; only text goes through.
+package protocol NSPasteboardSystemBackend: Sendable {
+    var changeCount: Int { get }
+    func clear()
+    func setString(_ string: String) -> Bool
+    func string() -> String?
+}
+
+extension NSPasteboard {
+    /// The clipboard of the system that bridged pasteboards use.
+    package nonisolated(unsafe) static var system: (any NSPasteboardSystemBackend)?
+}
+#endif
 
 // MARK: - Menus & Context Menu (NSMenu & NSMenuItem)
 
@@ -300,7 +290,7 @@ open class NSMenu: @unchecked Sendable {
     /// Pops up the context menu at the specified location in a window view.
     @MainActor @preconcurrency
     public func popUp(positioning item: NSMenuItem? = nil, at location: NSPoint, in view: NSView) {
-        #if canImport(WinSDK)
+        #if os(Windows)
         guard let window = view.window else { return }
         let zero = view.actionLocation(fromWindow: .zero)
         let entries = windowsItems(contextView: view)

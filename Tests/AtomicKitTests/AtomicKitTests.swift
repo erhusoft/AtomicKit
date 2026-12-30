@@ -248,9 +248,11 @@ struct AtomicKitTests {
         #expect(window.hitTest(clientPoint: NSPoint(x: 1198, y: 898)) == .bottomRight)
     }
 
-    @Test
+    @Test @MainActor
     func testNSPasteboardAndMIMETypes() {
         #if !canImport(Darwin) || STANDALONE
+        // On Windows the general pasteboard goes to the clipboard only with the backend in.
+        AtomicKitBackend.install()
         let pboard = AtomicKit.NSPasteboard.general
         pboard.clearContents()
 
