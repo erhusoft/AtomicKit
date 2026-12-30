@@ -34,40 +34,24 @@ extension NSWindow {
         }
     }
 
-    /// El objeto que avisa de la vida de la ventana (`AppKit.NSWindow.delegate`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve, y `windowShouldClose(_:)`
-    ///   se consulta al cerrar; los demás avisos del delegado no se entregan todavía.
+    /// The delegate receiving window lifecycle callbacks (`AppKit.NSWindow.delegate`).
     open var delegate: (any NSWindowDelegate)? {
-        get { AtomicKitPending.note("NSWindow.delegate"); return pendingDelegate }
-        set {
-            AtomicKitPending.note("NSWindow.delegate")
-            pendingDelegate = newValue
-        }
+        get { pendingDelegate }
+        set { pendingDelegate = newValue }
     }
 
-    /// La altura a la que la ventana flota sobre las demás (`AppKit.NSWindow.level`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve, pero no reordena ventanas
-    ///   en pantalla todavía.
+    /// The z-order level at which the window floats relative to other windows (`AppKit.NSWindow.level`).
     public var level: Level {
-        get { AtomicKitPending.note("NSWindow.level"); return pendingLevel }
+        get { pendingLevel }
         set {
-            AtomicKitPending.note("NSWindow.level")
             pendingLevel = newValue
+            applyWindowLevel()
         }
     }
 
-    /// El nombre que distingue esta ventana como pieza de la interfaz
-    /// (`AppKit.NSWindow.identifier`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; ninguna pieza lo consulta
-    ///   todavía.
+    /// The user-interface identifier associated with this window (`AppKit.NSWindow.identifier`).
     public var identifier: (any NSUserInterfaceItemIdentification)? {
-        get { AtomicKitPending.note("NSWindow.identifier"); return pendingIdentifier }
-        set {
-            AtomicKitPending.note("NSWindow.identifier")
-            pendingIdentifier = newValue
-        }
+        get { pendingIdentifier }
+        set { pendingIdentifier = newValue }
     }
 }

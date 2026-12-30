@@ -1,30 +1,23 @@
 import Foundation
+#if canImport(AppKit)
+import AppKit
+#elseif canImport(WinSDK)
+import WinSDK
+#endif
 
 // MARK: - Pending members of NSSavePanel
 
 extension NSSavePanel {
-    /// El texto del botón de confirmación del panel (`AppKit.NSSavePanel.prompt`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; el panel nativo no toma
-    ///   el texto todavía.
+    /// The text of the default confirmation button (`AppKit.NSSavePanel.prompt`).
     public var prompt: String! {
-        get { AtomicKitPending.note("NSSavePanel.prompt"); return pendingPrompt }
-        set {
-            AtomicKitPending.note("NSSavePanel.prompt")
-            pendingPrompt = newValue
-        }
+        get { pendingPrompt }
+        set { pendingPrompt = newValue }
     }
 
-    /// Si el panel deja crear carpetas nuevas (`AppKit.NSSavePanel.canCreateDirectories`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; el panel nativo no toma
-    ///   la opción todavía.
+    /// Whether the panel allows the user to create directories (`AppKit.NSSavePanel.canCreateDirectories`).
     public var canCreateDirectories: Bool {
-        get { AtomicKitPending.note("NSSavePanel.canCreateDirectories"); return pendingCanCreateDirectories }
-        set {
-            AtomicKitPending.note("NSSavePanel.canCreateDirectories")
-            pendingCanCreateDirectories = newValue
-        }
+        get { pendingCanCreateDirectories }
+        set { pendingCanCreateDirectories = newValue }
     }
 }
 
@@ -64,11 +57,26 @@ extension NSWorkspace {
         completionHandler(nil, nil)
     }
 
-    /// Activa el Finder mostrando los archivos dados seleccionados
-    /// (`AppKit.NSWorkspace.activateFileViewerSelecting(_:)`).
-    ///
-    /// - Note: Pending in AtomicKit: no activa el Finder todavía.
+    /// Reveals `fileURLs` in the system file manager (Finder on macOS, Explorer on Windows).
     public func activateFileViewerSelecting(_ fileURLs: [URL]) {
-        AtomicKitPending.note("NSWorkspace.activateFileViewerSelecting(_:)")
+        guard !fileURLs.isEmpty else { return }
+        #if canImport(AppKit)
+        AppKit.NSWorkspace.shared.activateFileViewerSelecting(fileURLs)
+        #elseif canImport(WinSDK)
+        for url in fileURLs where url.isFileURL {
+            let winPath = url.path.replacingOccurrences(of: "/", with: "\\")
+            let trimmed = winPath.hasPrefix("\\") && winPath.dropFirst().dropFirst().first == ":"
+                ? String(winPath.dropFirst())
+                : winPath
+            let args = "/select,\"\(trimmed)\""
+            "open".withCString(encodedAs: UTF16.self) { op in
+                "explorer.exe".withCString(encodedAs: UTF16.self) { exe in
+                    args.withCString(encodedAs: UTF16.self) { params in
+                        _ = ShellExecuteW(nil, op, exe, params, nil, SW_SHOWNORMAL)
+                    }
+                }
+            }
+        }
+        #endif
     }
 }

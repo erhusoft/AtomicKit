@@ -63,11 +63,6 @@ public protocol NSDraggingInfo: AnyObject {
 }
 
 extension NSDraggingInfo {
-    /// The default mask for sessions without source operation information.
-    ///
-    /// - Note: Pending in AtomicKit: Returns an empty mask.
-    public var draggingSourceOperationMask: NSDragOperation {
-        AtomicKitPending.note("NSDraggingInfo.draggingSourceOperationMask")
-        return []
-    }
+    /// The default mask for sessions without explicit source operation information.
+    public var draggingSourceOperationMask: NSDragOperation { [.copy, .generic] }
 }

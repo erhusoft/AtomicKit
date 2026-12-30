@@ -2,9 +2,16 @@
 import Foundation
 
 extension NSWindow {
-    /// Identifies notifications that a window has stopped being the key window.
-    ///
-    /// - Note: Pending in AtomicKit: Defines the notification name. AtomicKit does not post it yet.
+    /// Posted when a window becomes the key window.
+    public static let didBecomeKeyNotification = Notification.Name("NSWindowDidBecomeKeyNotification")
+
+    /// Posted when a window stops being the key window.
     public static let didResignKeyNotification = Notification.Name("NSWindowDidResignKeyNotification")
+
+    /// Posted when a window's frame size changes.
+    public static let didResizeNotification = Notification.Name("NSWindowDidResizeNotification")
+
+    /// Posted when a window moves on screen.
+    public static let didMoveNotification = Notification.Name("NSWindowDidMoveNotification")
 }
 #endif

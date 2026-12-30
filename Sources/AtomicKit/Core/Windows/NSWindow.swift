@@ -59,14 +59,35 @@ open class NSWindow: NSResponder {
     var pendingLevel: Level = .normal
     var pendingHidesOnDeactivate = true
     #if !canImport(AppKit)
-    /// Finds a standard title bar button.
-    ///
-    /// - Note: Pending in AtomicKit: Returns nil. Subclasses can provide their own button.
+    private var standardButtons: [NSWindow.ButtonType: NSButton] = [:]
+
+    /// Returns the standard title bar button for `b`, creating a lightweight proxy button on demand so
+    /// visibility (`isHidden`) and state changes are respected by the title bar renderer and hit testing.
     open func standardWindowButton(_ b: NSWindow.ButtonType) -> NSButton? {
-        AtomicKitPending.note("NSWindow.standardWindowButton(_:)")
-        return nil
+        if let existing = standardButtons[b] { return existing }
+        let button = NSButton(frame: NSRect(x: 0, y: 0, width: 13, height: 13))
+        standardButtons[b] = button
+        return button
+    }
+
+    /// Whether the standard titlebar button `b` has been explicitly hidden via `standardWindowButton(_:)?.isHidden`.
+    func isStandardButtonHidden(_ b: NSWindow.ButtonType) -> Bool {
+        standardButtons[b]?.isHidden ?? false
     }
     #endif
+
+    /// Applies `pendingLevel` to the native OS window z-order (`HWND_TOPMOST` / `HWND_NOTOPMOST` on Windows).
+    func applyWindowLevel() {
+        #if canImport(AppKit)
+        nativeAppKitWindow?.level = AppKit.NSWindow.Level(rawValue: pendingLevel.rawValue)
+        #elseif canImport(WinSDK)
+        guard let hwnd else { return }
+        let insertAfter = pendingLevel.rawValue >= Level.floating.rawValue
+            ? HWND(bitPattern: -1) /* HWND_TOPMOST */
+            : HWND(bitPattern: -2) /* HWND_NOTOPMOST */
+        SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
+        #endif
+    }
 
     #if !canImport(AppKit)
     var pendingAlphaValue: AtomicGraphics.CGFloat = 1
@@ -698,13 +719,24 @@ open class NSWindow: NSResponder {
     #endif
 
     open func makeKey() {
+        let wasKey = isKeyWindow
         if let previous = NSApplication.shared.keyWindow, previous !== self {
             previous.isKeyWindow = false
+            #if !canImport(AppKit)
+            let resigned = Notification(name: NSWindow.didResignKeyNotification, object: previous)
+            previous.pendingDelegate?.windowDidResignKey(resigned)
+            NotificationCenter.default.post(resigned)
+            #endif
         }
         self.isKeyWindow = true
         NSApplication.shared.keyWindow = self
         #if !canImport(AppKit)
         makeMain()
+        if !wasKey {
+            let became = Notification(name: NSWindow.didBecomeKeyNotification, object: self)
+            pendingDelegate?.windowDidBecomeKey(became)
+            NotificationCenter.default.post(became)
+        }
         #endif
     }
 
@@ -729,6 +761,7 @@ open class NSWindow: NSResponder {
         #endif
         #if canImport(WinSDK)
         if let hwnd {
+            applyWindowLevel()
             SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
             ShowWindow(hwnd, SW_SHOW)
             SetForegroundWindow(hwnd)
@@ -808,8 +841,10 @@ open class NSWindow: NSResponder {
     }
 
     open func close() {
-        #if canImport(WinSDK)
-        NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: self)
+        #if !canImport(AppKit)
+        let closing = Notification(name: NSWindow.willCloseNotification, object: self)
+        pendingDelegate?.windowWillClose(closing)
+        NotificationCenter.default.post(closing)
         #endif
         self.orderOut(nil)
         if let backend {
@@ -1337,6 +1372,12 @@ open class NSWindow: NSResponder {
 
         case UINT(WM_ACTIVATE):
             if wParam & 0xFFFF == WPARAM(WA_INACTIVE) {
+                if window.isKeyWindow {
+                    window.isKeyWindow = false
+                    let resigned = Notification(name: NSWindow.didResignKeyNotification, object: window)
+                    window.pendingDelegate?.windowDidResignKey(resigned)
+                    NotificationCenter.default.post(resigned)
+                }
                 window.resignedForPopovers(to: HWND(bitPattern: Int(lParam)))
             } else if window.isVisible, window.backend == nil,
                       !window.isNonActivatingPanel, !window.isPopoverWindow {
@@ -1511,12 +1552,18 @@ open class NSWindow: NSResponder {
             #if canImport(WinSDK)
             UpdateWindow(hwnd)
             #endif
+            let resized = Notification(name: NSWindow.didResizeNotification, object: window)
+            window.pendingDelegate?.windowDidResize(resized)
+            NotificationCenter.default.post(resized)
             return 0
 
         case UINT(WM_MOVE):
             // A sheet goes with the window it is over, and so do the popovers.
             window.placeAttachedSheet()
             window.placeAttachedPopovers()
+            let moved = Notification(name: NSWindow.didMoveNotification, object: window)
+            window.pendingDelegate?.windowDidMove(moved)
+            NotificationCenter.default.post(moved)
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
 
         case UINT(WM_ENTERSIZEMOVE):

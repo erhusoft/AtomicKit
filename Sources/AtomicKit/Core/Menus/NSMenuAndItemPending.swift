@@ -17,34 +17,19 @@ extension NSMenuItem {
         set { keyEquivalentModifierMaskStorage = newValue }
     }
 
-    /// El nombre que distingue este elemento como pieza de la interfaz
-    /// (`AppKit.NSMenuItem.identifier`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; ninguna pieza lo consulta
-    ///   todavía.
+    /// The user-interface identifier associated with this menu item (`AppKit.NSMenuItem.identifier`).
     public var identifier: (any NSUserInterfaceItemIdentification)? {
-        get { AtomicKitPending.note("NSMenuItem.identifier"); return pendingIdentifier }
-        set {
-            AtomicKitPending.note("NSMenuItem.identifier")
-            pendingIdentifier = newValue
-        }
+        get { pendingIdentifier }
+        set { pendingIdentifier = newValue }
     }
 }
 
 #if !canImport(AppKit)
 extension NSMenuItem {
-    /// The application object represented by the item.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    /// The application object represented by the item (`AppKit.NSMenuItem.representedObject`).
     public var representedObject: Any? {
-        get {
-            AtomicKitPending.note("NSMenuItem.representedObject")
-            return pendingRepresentedObject
-        }
-        set {
-            AtomicKitPending.note("NSMenuItem.representedObject")
-            pendingRepresentedObject = newValue
-        }
+        get { pendingRepresentedObject }
+        set { pendingRepresentedObject = newValue }
     }
 }
 #endif

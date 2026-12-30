@@ -3,20 +3,31 @@ import Foundation
 
 // MARK: - NSWindowDelegate
 
-/// El objeto que una ventana avisa de su vida: cierres, movimientos y cambios de pantalla
-/// (`AppKit.NSWindowDelegate`).
-///
-/// - Note: Pending in AtomicKit: el protocolo existe para que el código compile; de los avisos
-///   solo `windowShouldClose(_:)` se entrega hoy, y los demás no se llaman todavía.
+/// Receives window lifecycle callbacks (`AppKit.NSWindowDelegate`).
+@MainActor
 public protocol NSWindowDelegate: AnyObject {
-    /// Preguntado antes de cerrar la ventana: devolver `false` deja la ventana abierta
-    /// (`AppKit.NSWindowDelegate.windowShouldClose(_:)`).
+    /// Asked before closing the window: returning `false` keeps the window open.
     func windowShouldClose(_ sender: NSWindow) -> Bool
+    /// Called just before the window closes.
+    func windowWillClose(_ notification: Notification)
+    /// Called after the window becomes the key window.
+    func windowDidBecomeKey(_ notification: Notification)
+    /// Called after the window stops being the key window.
+    func windowDidResignKey(_ notification: Notification)
+    /// Called after the window's frame size changes.
+    func windowDidResize(_ notification: Notification)
+    /// Called after the window moves on screen.
+    func windowDidMove(_ notification: Notification)
 }
 
 extension NSWindowDelegate {
-    /// Por defecto las ventanas se cierran sin preguntar.
+    /// Windows close without veto by default.
     public func windowShouldClose(_ sender: NSWindow) -> Bool { true }
+    public func windowWillClose(_ notification: Notification) {}
+    public func windowDidBecomeKey(_ notification: Notification) {}
+    public func windowDidResignKey(_ notification: Notification) {}
+    public func windowDidResize(_ notification: Notification) {}
+    public func windowDidMove(_ notification: Notification) {}
 }
 
 // MARK: - NSWindowController

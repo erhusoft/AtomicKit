@@ -42,47 +42,28 @@ open class NSVisualEffectView: NSView {
         case inactive = 2
     }
 
-    /// El material que la vista difumina (`AppKit.NSVisualEffectView.material`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; la vista no dibuja el
-    ///   material todavía.
-    open var material: Material {
-        get { AtomicKitPending.note("NSVisualEffectView.material"); return pendingMaterial }
-        set {
-            AtomicKitPending.note("NSVisualEffectView.material")
-            pendingMaterial = newValue
+    /// The material rendered by this visual effect view (`AppKit.NSVisualEffectView.material`).
+    open var material: Material = .sidebar {
+        didSet {
+            if material != oldValue { needsDisplay = true }
         }
     }
 
-    /// Cómo la vista mezcla su material (`AppKit.NSVisualEffectView.blendingMode`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; la mezcla no se aplica
-    ///   todavía.
-    open var blendingMode: BlendingMode {
-        get { AtomicKitPending.note("NSVisualEffectView.blendingMode"); return pendingBlendingMode }
-        set {
-            AtomicKitPending.note("NSVisualEffectView.blendingMode")
-            pendingBlendingMode = newValue
+    /// How the view blends its material (`AppKit.NSVisualEffectView.blendingMode`).
+    open var blendingMode: BlendingMode = .behindWindow {
+        didSet {
+            if blendingMode != oldValue { needsDisplay = true }
         }
     }
 
-    /// El estado del material (`AppKit.NSVisualEffectView.state`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; no cambia el dibujo
-    ///   todavía.
-    open var state: State {
-        get { AtomicKitPending.note("NSVisualEffectView.state"); return pendingState }
-        set {
-            AtomicKitPending.note("NSVisualEffectView.state")
-            pendingState = newValue
+    /// Whether the material is active (`AppKit.NSVisualEffectView.state`).
+    open var state: State = .followsWindowActiveState {
+        didSet {
+            if state != oldValue { needsDisplay = true }
         }
     }
 
-    private var pendingMaterial: Material = .sidebar
-    private var pendingBlendingMode: BlendingMode = .behindWindow
-    private var pendingState: State = .followsWindowActiveState
-
-    /// Crea la vista traslúcida en el rectángulo dado (`AppKit.NSVisualEffectView.init(frame:)`).
+    /// Creates the visual effect view in `frame` (`AppKit.NSVisualEffectView.init(frame:)`).
     public override init(frame: NSRect) {
         super.init(frame: frame)
     }
