@@ -45,7 +45,9 @@ open class NSPanel: NSWindow {
     /// Brings the panel to the front without necessarily making it the key window.
     open func orderFront(_ sender: Any?) {
         self.isVisible = true
-        if let backend {
+        // Only a backend that is not the window of the system takes the place of the native panel. On Windows the
+        // native panel does nothing here, as it did before the window had a backend there.
+        if let backend, !backend.hostsNativeWindow {
             backend.present()
             return
         }
@@ -57,7 +59,7 @@ open class NSPanel: NSWindow {
     open override func makeKeyAndOrderFront(_ sender: Any?) {
         self.isVisible = true
         makeKey()
-        if let backend {
+        if let backend, !backend.hostsNativeWindow {
             backend.present()
             return
         }

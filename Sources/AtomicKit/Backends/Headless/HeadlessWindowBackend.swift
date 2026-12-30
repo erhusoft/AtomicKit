@@ -5,6 +5,7 @@ import AtomicGraphics
 ///
 /// It exists so the window logic can be tested on any platform, without a native window: the tests check the sequence
 /// of operations the window requested.
+@MainActor
 package final class HeadlessWindowBackend: WindowBackend {
     /// One recorded surface operation, in the order it was requested.
     package enum Operation: Equatable, Sendable {

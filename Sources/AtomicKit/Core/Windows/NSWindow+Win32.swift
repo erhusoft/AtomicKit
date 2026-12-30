@@ -87,7 +87,7 @@ extension NSWindow {
     /// Makes the window of the system if there is none yet: one that was asked for deferred is made when it is
     /// shown, as on the Mac.
     func ensureNativeWindow() {
-        guard hwnd == nil, backend == nil else { return }
+        guard hwnd == nil, usesNativeSurface else { return }
         createNativeWindow()
     }
 
@@ -440,7 +440,7 @@ extension NSWindow {
                     NotificationCenter.default.post(resigned)
                 }
                 window.resignedForPopovers(to: HWND(bitPattern: Int(lParam)))
-            } else if window.isVisible, window.backend == nil,
+            } else if window.isVisible, window.usesNativeSurface,
                       !window.isNonActivatingPanel, !window.isPopoverWindow {
                 window.makeKey()
             }
@@ -775,6 +775,8 @@ extension NSWindow {
     #endif
 
     package func createNativeWindow() {
+        // The window of the system and the backend that speaks to it come together, so there is one when there is the other.
+        defer { if hwnd != nil, backend == nil { backend = Win32WindowBackend(window: self) } }
         let className = "SAGCustomChromeWindowHostClass"
         let hInstance = GetModuleHandleW(nil)
         NSWindow.registerWindowClassIfNeeded(hInstance: hInstance)

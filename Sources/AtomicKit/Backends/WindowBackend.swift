@@ -5,7 +5,10 @@ import AtomicGraphics
 ///
 /// A window that has a backend uses it instead of the native window code, so the window logic can run on any platform
 /// (for example a headless backend in tests) without creating an `HWND` or an `NSWindow`.
+@MainActor
 package protocol WindowBackend: AnyObject {
+    /// Whether a window of the system stands behind it. The headless backend of the tests has none.
+    var hostsNativeWindow: Bool { get }
     /// Shows the window on screen.
     func present()
     /// Releases the surface and closes the window.
@@ -18,4 +21,8 @@ package protocol WindowBackend: AnyObject {
     func miniaturize()
     /// Zooms (maximizes or restores) the window.
     func zoom()
+}
+
+extension WindowBackend {
+    package var hostsNativeWindow: Bool { false }
 }

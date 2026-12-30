@@ -401,6 +401,12 @@ open class NSWindow: NSResponder {
     /// Optional backend that receives the surface operations. When set, the window does not touch any native window.
     package var backend: WindowBackend?
 
+    #if os(Windows)
+    /// Whether the window is, or will be, one of the system: it has no backend yet, or the one of the system. Only the
+    /// headless backend of the tests says no.
+    var usesNativeSurface: Bool { backend?.hostsNativeWindow ?? true }
+    #endif
+
     private var nativeWindowDragRequested = false
 
     /// Associated Direct2D Render Target Backend for hardware acceleration.
@@ -445,7 +451,7 @@ open class NSWindow: NSResponder {
     /// Whether the content begins under the title bar that the window draws itself.
     var reservesTitlebar: Bool {
         #if canImport(WinSDK)
-        if backend == nil { return hasOwnTitlebar && !isTitlebarOverContent }
+        if usesNativeSurface { return hasOwnTitlebar && !isTitlebarOverContent }
         #endif
         return styleMask.contains(.fullSizeContentView)
     }
@@ -604,14 +610,7 @@ open class NSWindow: NSResponder {
         macBridge?.present()
         #endif
         #if canImport(WinSDK)
-        if let hwnd {
-            applyWindowLevel()
-            SetWindowPos(hwnd, nil, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED))
-            ShowWindow(hwnd, SW_SHOW)
-            SetForegroundWindow(hwnd)
-            InvalidateRect(hwnd, nil, false)
-            UpdateWindow(hwnd)
-        }
+        // No HWND could be made: the window still says it changed, as it did before.
         NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: self)
         #endif
     }
@@ -656,10 +655,6 @@ open class NSWindow: NSResponder {
         #endif
         #if canImport(Darwin)
         macBridge?.miniaturizeNativeWindow()
-        #elseif canImport(WinSDK)
-        if let hwnd {
-            ShowWindow(hwnd, SW_MINIMIZE)
-        }
         #endif
     }
 
@@ -679,14 +674,6 @@ open class NSWindow: NSResponder {
         #endif
         #if canImport(Darwin)
         macBridge?.zoomNativeWindow()
-        #elseif canImport(WinSDK)
-        if let hwnd {
-            if IsZoomed(hwnd) {
-                ShowWindow(hwnd, SW_RESTORE)
-            } else {
-                ShowWindow(hwnd, SW_MAXIMIZE)
-            }
-        }
         #endif
     }
 
@@ -700,8 +687,17 @@ open class NSWindow: NSResponder {
         if let backend {
             backend.close()
             self.backend = nil
-            NSApplication.shared.windows.removeAll { $0 === self }
-            return
+            if !backend.hostsNativeWindow {
+                NSApplication.shared.windows.removeAll { $0 === self }
+                return
+            }
+        } else {
+            #if canImport(WinSDK)
+            // A window that never made its HWND still lets go of what it has.
+            detachSheetsOnClose()
+            closeAttachedPopoversOnClose()
+            self.renderTarget = nil
+            #endif
         }
         #if canImport(AppKit)
         if let native = nativeAppKitWindow {
@@ -712,22 +708,6 @@ open class NSWindow: NSResponder {
         #if canImport(Darwin)
         macBridge?.close()
         macBridge = nil
-        #endif
-        #if canImport(WinSDK)
-        detachSheetsOnClose()
-        closeAttachedPopoversOnClose()
-        if let hwnd {
-            let key = UInt(bitPattern: hwnd)
-            if WindowsDnDRouter.shared.routes[key] != nil {
-                WindowsDnDRouter.shared.unregister(hwnd: key)
-            }
-            WindowsUIA.shared.detach(hwnd: key)
-            self.hwnd = nil
-            self.renderTarget = nil
-            DestroyWindow(hwnd)
-        } else {
-            self.renderTarget = nil
-        }
         #endif
         if contentView != nil {
             contentView = nil
@@ -758,10 +738,6 @@ open class NSWindow: NSResponder {
         }
         #if canImport(Darwin)
         macBridge?.moveNativeWindow(to: point)
-        #elseif canImport(WinSDK)
-        if let hwnd {
-            MoveWindow(hwnd, Int32(point.x), Int32(point.y), Int32(frame.size.width), Int32(frame.size.height), true)
-        }
         #endif
     }
 
@@ -789,7 +765,7 @@ open class NSWindow: NSResponder {
         #endif
         self.frame = NSRect(origin: frame.origin, size: clamped)
         #if canImport(WinSDK)
-        if backend == nil {
+        if usesNativeSurface {
             placeContent()
         } else {
             contentView?.frame = NSRect(origin: .zero, size: clamped)
@@ -804,10 +780,6 @@ open class NSWindow: NSResponder {
         }
         #if canImport(Darwin)
         macBridge?.setNativeContentSize(clamped)
-        #elseif canImport(WinSDK)
-        if let hwnd {
-            SetWindowPos(hwnd, nil, 0, 0, Int32(clampedW), Int32(clampedH), UINT(SWP_NOMOVE | SWP_NOZORDER))
-        }
         #endif
     }
 
@@ -825,9 +797,9 @@ open class NSWindow: NSResponder {
         #endif
 
         #if canImport(WinSDK)
-        let barHeight = (backend == nil && hasOwnTitlebar) ? effectiveToolbarHeight : 38.0
-        let btnLeft = (backend == nil && hasOwnTitlebar) ? trafficLightX : 14.0
-        let btnTop = (backend == nil && hasOwnTitlebar) ? (trafficLightY - 0.5) : 12.0
+        let barHeight = (usesNativeSurface && hasOwnTitlebar) ? effectiveToolbarHeight : 38.0
+        let btnLeft = (usesNativeSurface && hasOwnTitlebar) ? trafficLightX : 14.0
+        let btnTop = (usesNativeSurface && hasOwnTitlebar) ? (trafficLightY - 0.5) : 12.0
         #else
         let barHeight = 38.0
         let btnLeft = 14.0
