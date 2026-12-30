@@ -52,7 +52,7 @@ open class NSWindow: NSResponder {
     private var _toolbar: NSToolbar?
 
     // Pending AppKit members: storage so that what an app writes can be read back.
-    weak var pendingDelegate: (any NSWindowDelegate)?
+    package weak var pendingDelegate: (any NSWindowDelegate)?
     var pendingLevel: Level = .normal
     var pendingHidesOnDeactivate = true
     #if !canImport(AppKit)
@@ -68,7 +68,7 @@ open class NSWindow: NSResponder {
     }
 
     /// Whether the standard titlebar button `b` has been explicitly hidden via `standardWindowButton(_:)?.isHidden`.
-    func isStandardButtonHidden(_ b: NSWindow.ButtonType) -> Bool {
+    package func isStandardButtonHidden(_ b: NSWindow.ButtonType) -> Bool {
         standardButtons[b]?.isHidden ?? false
     }
     #endif
@@ -133,8 +133,8 @@ open class NSWindow: NSResponder {
             _title = newValue
             #if canImport(AppKit)
             nativeAppKitWindow?.title = newValue
-            #elseif canImport(WinSDK)
-            toolbarItemsDidChange()
+            #elseif os(Windows)
+            NSWindow.platform?.toolbarItemsDidChange(in: self)
             #endif
         }
     }
@@ -151,8 +151,8 @@ open class NSWindow: NSResponder {
             _subtitle = newValue
             #if canImport(AppKit)
             nativeAppKitWindow?.subtitle = newValue
-            #elseif canImport(WinSDK)
-            toolbarItemsDidChange()
+            #elseif os(Windows)
+            NSWindow.platform?.toolbarItemsDidChange(in: self)
             #endif
         }
     }
@@ -202,8 +202,8 @@ open class NSWindow: NSResponder {
             _titleVisibility = newValue
             #if canImport(AppKit)
             nativeAppKitWindow?.titleVisibility = newValue == .hidden ? .hidden : .visible
-            #elseif canImport(WinSDK)
-            toolbarItemsDidChange()
+            #elseif os(Windows)
+            NSWindow.platform?.toolbarItemsDidChange(in: self)
             #endif
         }
     }
@@ -237,10 +237,10 @@ open class NSWindow: NSResponder {
                 case .unifiedCompact: native.toolbarStyle = .unifiedCompact
                 }
             }
-            #elseif canImport(WinSDK)
+            #elseif os(Windows)
             if changed {
-                placeContent()
-                toolbarItemsDidChange()
+                NSWindow.platform?.placeContent(of: self)
+                NSWindow.platform?.toolbarItemsDidChange(in: self)
             }
             #endif
         }
@@ -303,10 +303,10 @@ open class NSWindow: NSResponder {
                     native.toolbar = nil
                 }
             }
-            #elseif canImport(WinSDK)
+            #elseif os(Windows)
             if changed {
-                placeContent()
-                toolbarItemsDidChange()
+                NSWindow.platform?.placeContent(of: self)
+                NSWindow.platform?.toolbarItemsDidChange(in: self)
             }
             #endif
         }
@@ -335,6 +335,10 @@ open class NSWindow: NSResponder {
     /// What the system the window runs on keeps for it (on Windows its `HWND` and the rest, in `Win32WindowState`).
     /// The window does not know what it is.
     package var platformState: AnyObject?
+    /// Whether it is the window of a popover: no frame, and see-through but for the bubble.
+    package var isPopoverWindow = false
+    /// Whether it is a non-activating popup panel (e.g. text suggestions): never steals focus from its owner.
+    package var isNonActivatingPanel = false
 
     /// The look the window asked for, or `nil` to follow the one of Windows.
     public var appearance: NSAppearance? {
@@ -344,13 +348,13 @@ open class NSWindow: NSResponder {
             // On the Mac the views hear of a new effective look by themselves; in Windows the change is
             // announced here, so the hosted views take the scheme again and draw themselves anew.
             contentView?.viewDidChangeEffectiveAppearance()
-            toolbarAppearanceDidChange()
+            NSWindow.platform?.toolbarAppearanceDidChange(in: self)
         }
     }
 
     /// Whether the content goes on under the title bar, which then is only its buttons.
     public var isTitlebarOverContent = false {
-        didSet { if isTitlebarOverContent != oldValue { placeContent() } }
+        didSet { if isTitlebarOverContent != oldValue { NSWindow.platform?.placeContent(of: self) } }
     }
     #endif
 
@@ -369,7 +373,7 @@ open class NSWindow: NSResponder {
     #if os(Windows)
     /// Whether the window is, or will be, one of the system: it has no backend yet, or the one of the system. Only the
     /// headless backend of the tests says no.
-    var usesNativeSurface: Bool { backend?.hostsNativeWindow ?? true }
+    package var usesNativeSurface: Bool { backend?.hostsNativeWindow ?? true }
     #endif
 
     private var nativeWindowDragRequested = false
@@ -386,21 +390,21 @@ open class NSWindow: NSResponder {
             }
             contentView?.window = self
             contentView?.nextResponder = self
-            #if canImport(WinSDK)
+            #if os(Windows)
             let isUnderTitlebar = reservesTitlebar
             #else
             let isUnderTitlebar = styleMask.contains(.fullSizeContentView)
             #endif
-            #if canImport(WinSDK)
-            let popoverFrame = popoverContentFrame
+            #if os(Windows)
+            let popoverFrame = NSWindow.platform?.popoverContentFrame(of: self)
             #else
             let popoverFrame: NSRect? = nil
             #endif
             if let popoverFrame {
                 contentView?.frame = popoverFrame
             } else if isUnderTitlebar {
-                #if canImport(WinSDK)
-                let titlebarOffset: Double = reservedTopHeight
+                #if os(Windows)
+                let titlebarOffset: Double = NSWindow.platform?.reservedTopHeight(of: self) ?? 38.0
                 #else
                 let titlebarOffset: Double = 38.0
                 #endif
@@ -414,9 +418,9 @@ open class NSWindow: NSResponder {
     }
 
     /// Whether the content begins under the title bar that the window draws itself.
-    var reservesTitlebar: Bool {
-        #if canImport(WinSDK)
-        if usesNativeSurface { return hasOwnTitlebar && !isTitlebarOverContent }
+    package var reservesTitlebar: Bool {
+        #if os(Windows)
+        if usesNativeSurface { return (NSWindow.platform?.hasOwnTitlebar(self) ?? false) && !isTitlebarOverContent }
         #endif
         return styleMask.contains(.fullSizeContentView)
     }
@@ -433,23 +437,23 @@ open class NSWindow: NSResponder {
         self.backingType = backing
         super.init()
         NSApplication.shared.windows.append(self)
-        #if canImport(WinSDK)
+        #if os(Windows)
         // Deferred, as on the Mac, the one who asks makes the window once it has set what it is: a panel that
         // does not activate is one before it has a window, or it would have the one of a plain window.
-        if !flag { createNativeWindow() }
+        if !flag { NSWindow.platform?.makeNativeWindow(for: self) }
         #endif
     }
 
     #if os(Windows)
     /// The window of a popover: no frame, see-through but for the bubble it draws, and out of the taskbar.
-    init(popoverContentRect contentRect: NSRect) {
+    package init(popoverContentRect contentRect: NSRect) {
         self._frame = contentRect
         self._styleMask = .borderless
         self.backingType = .buffered
         super.init()
         self.isPopoverWindow = true
         NSApplication.shared.windows.append(self)
-        createNativeWindow()
+        NSWindow.platform?.makeNativeWindow(for: self)
     }
     #endif
 
@@ -553,8 +557,8 @@ open class NSWindow: NSResponder {
     }
 
     open func makeKeyAndOrderFront(_ sender: Any?) {
-        #if canImport(WinSDK)
-        ensureNativeWindow()
+        #if os(Windows)
+        NSWindow.platform?.ensureNativeWindow(for: self)
         #endif
         self.isVisible = true
         makeKey()
@@ -574,7 +578,7 @@ open class NSWindow: NSResponder {
         }
         macBridge?.present()
         #endif
-        #if canImport(WinSDK)
+        #if os(Windows)
         // No HWND could be made: the window still says it changed, as it did before.
         NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: self)
         #endif
@@ -596,15 +600,15 @@ open class NSWindow: NSResponder {
         #if canImport(AppKit)
         nativeAppKitWindow?.orderOut(sender)
         #endif
-        #if canImport(WinSDK)
+        #if os(Windows)
         backend?.orderOut()
         NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: self)
         #endif
     }
 
     open func miniaturize(_ sender: Any?) {
-        #if canImport(WinSDK)
-        ensureNativeWindow()
+        #if os(Windows)
+        NSWindow.platform?.ensureNativeWindow(for: self)
         #endif
         if let backend {
             backend.miniaturize()
@@ -622,8 +626,8 @@ open class NSWindow: NSResponder {
     }
 
     open func zoom(_ sender: Any?) {
-        #if canImport(WinSDK)
-        ensureNativeWindow()
+        #if os(Windows)
+        NSWindow.platform?.ensureNativeWindow(for: self)
         #endif
         if let backend {
             backend.zoom()
@@ -655,10 +659,9 @@ open class NSWindow: NSResponder {
                 return
             }
         } else {
-            #if canImport(WinSDK)
+            #if os(Windows)
             // A window that never made its HWND still lets go of what it has.
-            detachSheetsOnClose()
-            closeAttachedPopoversOnClose()
+            NSWindow.platform?.windowWillClose(self)
             self.renderTarget = nil
             #endif
         }
@@ -714,9 +717,9 @@ open class NSWindow: NSResponder {
         }
         #endif
         self.frame = NSRect(origin: frame.origin, size: clamped)
-        #if canImport(WinSDK)
+        #if os(Windows)
         if usesNativeSurface {
-            placeContent()
+            NSWindow.platform?.placeContent(of: self)
         } else {
             contentView?.frame = NSRect(origin: .zero, size: clamped)
         }
@@ -737,10 +740,11 @@ open class NSWindow: NSResponder {
     open func hitTest(clientPoint: NSPoint) -> NSWindowHitTestResult {
         let isMaximized = backend?.isZoomed ?? false
 
-        #if canImport(WinSDK)
-        let barHeight = (usesNativeSurface && hasOwnTitlebar) ? effectiveToolbarHeight : 38.0
-        let btnLeft = (usesNativeSurface && hasOwnTitlebar) ? trafficLightX : 14.0
-        let btnTop = (usesNativeSurface && hasOwnTitlebar) ? (trafficLightY - 0.5) : 12.0
+        #if os(Windows)
+        let titlebar = usesNativeSurface ? NSWindow.platform?.titlebarHitMetrics(of: self) : nil
+        let barHeight = titlebar?.height ?? 38.0
+        let btnLeft = titlebar?.buttonLeft ?? 14.0
+        let btnTop = titlebar?.buttonTop ?? 12.0
         #else
         let barHeight = 38.0
         let btnLeft = 14.0
@@ -820,7 +824,7 @@ open class NSWindow: NSResponder {
         event.window = self
         if NSEvent.throughLocalMonitors(event) == nil { return }
         // The items of the toolbar take the events over them; the content, the others.
-        guard let contentView = toolbarTarget(for: event) ?? self.contentView else { return }
+        guard let contentView = NSWindow.platform?.toolbarTarget(of: self, for: event) ?? self.contentView else { return }
         #else
         guard let contentView else { return }
         #endif
@@ -893,7 +897,7 @@ extension NSWindow {
     func applicationAppearanceDidChange() {
         guard let backend, backend.hostsNativeWindow else { return }
         contentView?.viewDidChangeEffectiveAppearance()
-        toolbarAppearanceDidChange()
+        NSWindow.platform?.toolbarAppearanceDidChange(in: self)
         backend.appearanceDidChange()
     }
 

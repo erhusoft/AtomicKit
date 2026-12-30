@@ -255,7 +255,7 @@ open class NSPopover {
     /// The view and the rect of it that it is attached to.
     weak var positioningView: AnyObject?
     var positioningRect = NSRect(x: 0, y: 0, width: 0, height: 0)
-    public internal(set) var isShown: Bool = false
+    public package(set) var isShown: Bool = false
 
     /// Shows it beside `rect` of `view`, with its arrow pointing at the edge of the anchor that `arrowEdge` names, as
     /// `SwiftUI.Popover.arrowEdge`: to its top, or to none, over the anchor; to its bottom, under it. While it is
@@ -282,11 +282,11 @@ open class NSPopover {
 
     #if os(Windows)
     /// The window it is shown in, without frame and see-through but for its bubble.
-    var windowsWindow: NSWindow?
+    package var windowsWindow: NSWindow?
     /// The view and the rect of it that it is attached to.
-    weak var windowsView: NSView?
-    var windowsRect = NSRect(x: 0, y: 0, width: 0, height: 0)
-    var windowsEdge: Edge = .maxY
+    package weak var windowsView: NSView?
+    package var windowsRect = NSRect(x: 0, y: 0, width: 0, height: 0)
+    package var windowsEdge: Edge = .maxY
     #endif
 
     #if canImport(AppKit)

@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: Apache-2.0
+#if os(Windows)
+import Foundation
+import AtomicGraphics
+
+/// What a window asks of the system it runs on beyond its surface (`WindowBackend`): making its native window, and the
+/// title bar, toolbar, sheets and popovers that AtomicKit draws itself there. AtomicKitWin32 installs the one of
+/// Windows (`NSWindow.platform`); without one, the window is only its portable state, as in the tests.
+@MainActor
+package protocol NSWindowPlatform {
+    /// Makes the native window of a window that has none, and its backend.
+    func makeNativeWindow(for window: NSWindow)
+    /// Makes the native window if the window has none yet and is to have one.
+    func ensureNativeWindow(for window: NSWindow)
+    /// Lays the content view out under the title bar and the toolbar.
+    func placeContent(of window: NSWindow)
+    /// The toolbar, the title or the title bar changed: the window lays its toolbar out again.
+    func toolbarItemsDidChange(in window: NSWindow)
+    /// The look changed: the toolbar takes it.
+    func toolbarAppearanceDidChange(in window: NSWindow)
+    /// The window closes: its sheets and popovers let go of it.
+    func windowWillClose(_ window: NSWindow)
+    /// Whether the window draws its own title bar.
+    func hasOwnTitlebar(_ window: NSWindow) -> Bool
+    /// The height above the content that the title bar and the toolbar take.
+    func reservedTopHeight(of window: NSWindow) -> Double
+    /// The height of the title bar and where its buttons start, for hit testing; nil when it has no title bar of its own.
+    func titlebarHitMetrics(of window: NSWindow) -> (height: Double, buttonLeft: Double, buttonTop: Double)?
+    /// Where the content goes when the window is the one of a popover.
+    func popoverContentFrame(of window: NSWindow) -> NSRect?
+    /// The item of the toolbar that takes an event, if one does.
+    func toolbarTarget(of window: NSWindow, for event: NSEvent) -> NSView?
+}
+
+extension NSWindow {
+    /// The platform of the windows, which AtomicKitWin32 installs.
+    package static var platform: (any NSWindowPlatform)?
+}
+#endif

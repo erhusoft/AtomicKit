@@ -4,7 +4,9 @@
 // seguirá siendo AtomicKitPortable con su backend de Win32.
 @_exported import AtomicKitPortable
 #if canImport(AtomicKitWin32)
-import AtomicKitWin32
+// De paso, hasta que AtomicUI deje de usar la API propia de Windows (WindowsMenu, WindowsKeyboard, .hwnd…) y use
+// solo la de AppKit: entonces deja de reexportarse.
+@_exported import AtomicKitWin32
 #endif
 
 /// The backend of the system under AtomicKit.

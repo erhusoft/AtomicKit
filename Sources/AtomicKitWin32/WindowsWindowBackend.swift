@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #if os(Windows)
+import AtomicKitPortable
 import Foundation
 import AtomicGraphics
 import WinSDK
@@ -45,12 +46,12 @@ package final class Win32WindowBackend: WindowBackend {
         }
     }
 
-    package func move(to point: NSPoint) {
+    package func move(to point: AtomicKitPortable.NSPoint) {
         guard let hwnd = window.hwnd else { return }
         MoveWindow(hwnd, Int32(point.x), Int32(point.y), Int32(window.frame.size.width), Int32(window.frame.size.height), true)
     }
 
-    package func setContentSize(_ size: NSSize) {
+    package func setContentSize(_ size: AtomicKitPortable.NSSize) {
         guard let hwnd = window.hwnd else { return }
         SetWindowPos(hwnd, nil, 0, 0, Int32(size.width), Int32(size.height), UINT(SWP_NOMOVE | SWP_NOZORDER))
     }
@@ -124,8 +125,6 @@ package final class Win32WindowBackend: WindowBackend {
 @MainActor
 package final class Win32WindowState {
     var hwnd: HWND?
-    var isPopoverWindow = false
-    var isNonActivatingPanel = false
     var wasMiniaturized = false
     weak var popover: NSPopover?
     var popoverBubble: WindowsPopoverBubble?

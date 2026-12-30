@@ -1,4 +1,5 @@
 #if os(Windows)
+import AtomicKitPortable
 /// Paces the frames an animation asks for when they change nothing on screen, such as an animation scrolled out of
 /// sight: the clock still ticks 60 times a second, but after half a second of frames that show nothing new only one tick
 /// in six makes a frame. The animations go by time, so they are where they should be when they come back into sight.

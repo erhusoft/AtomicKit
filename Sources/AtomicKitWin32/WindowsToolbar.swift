@@ -1,4 +1,5 @@
 #if os(Windows)
+import AtomicKitPortable
 import AtomicGraphics
 import AtomicText
 import Foundation

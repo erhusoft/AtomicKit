@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 #if os(Windows)
+import AtomicKitPortable
 import Foundation
 import AtomicGraphics
 import WinSDK
@@ -21,7 +22,7 @@ package final class WindowsApplicationPlatform: NSApplicationPlatform {
     package var systemIsDark: Bool { WindowsAppearance.isDark }
 
     /// Where the pointer is on the screen, from any thread.
-    package nonisolated static func cursorLocation() -> NSPoint {
+    package nonisolated static func cursorLocation() -> AtomicKitPortable.NSPoint {
         var point = POINT(x: 0, y: 0)
         GetCursorPos(&point)
         return NSPoint(x: Double(point.x), y: Double(point.y))
@@ -31,7 +32,7 @@ package final class WindowsApplicationPlatform: NSApplicationPlatform {
         cursor.show()
     }
 
-    package func popUp(_ menu: NSMenu, positioning item: NSMenuItem?, at location: NSPoint, in view: NSView) {
+    package func popUp(_ menu: NSMenu, positioning item: NSMenuItem?, at location: AtomicKitPortable.NSPoint, in view: NSView) {
         guard let window = view.window else { return }
         let zero = view.actionLocation(fromWindow: .zero)
         let entries = menu.windowsItems(contextView: view)
@@ -49,7 +50,7 @@ package final class WindowsApplicationPlatform: NSApplicationPlatform {
 package final class WindowsPopoverPresenter: NSPopoverPresenter {
     package init() {}
 
-    package func show(_ popover: NSPopover, relativeTo rect: NSRect, of view: NSView, preferredEdge: NSPopover.Edge) {
+    package func show(_ popover: NSPopover, relativeTo rect: AtomicKitPortable.NSRect, of view: NSView, preferredEdge: NSPopover.Edge) {
         popover.windowsShow(relativeTo: rect, of: view, preferredEdge: preferredEdge)
     }
 

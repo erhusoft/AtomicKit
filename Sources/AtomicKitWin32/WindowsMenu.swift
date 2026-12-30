@@ -1,4 +1,5 @@
 #if os(Windows)
+import AtomicKitPortable
 import AtomicGraphics
 import AtomicText
 import Foundation
@@ -35,7 +36,7 @@ public struct WindowsMenuItem {
 /// A menu with the look of the Mac: the ones of Windows are never shown.
 @MainActor public final class WindowsMenu {
     /// Shows a menu with the title of `index` where `point` says, in the coordinates of the window, and waits for it to close.
-    public static func popUp(_ items: [WindowsMenuItem], at point: NSPoint, over index: Int? = nil, minimumWidth: Double = 0, fontSize: Double = 13,
+    public static func popUp(_ items: [WindowsMenuItem], at point: AtomicKitPortable.NSPoint, over index: Int? = nil, minimumWidth: Double = 0, fontSize: Double = 13,
                              in window: NSWindow) {
         guard let owner = window.hwnd, current == nil, !items.isEmpty else { return }
         var corner = POINT(x: LONG(point.x.rounded()), y: LONG(point.y.rounded()))

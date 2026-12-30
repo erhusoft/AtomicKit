@@ -37,7 +37,7 @@ extension NSView {
         gestureRecognizer.view = nil
     }
 
-    func actionLocation(fromWindow point: NSPoint) -> NSPoint {
+    package func actionLocation(fromWindow point: NSPoint) -> NSPoint {
         ActionDispatcher.chain(startingAt: self, next: { ($0 as? NSView)?.nextResponder })
             .compactMap { $0 as? NSView }
             .reduce(point) { point, view in

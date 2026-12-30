@@ -1,4 +1,5 @@
 #if os(Windows)
+import AtomicKitPortable
 import Foundation
 import WinSDK
 import AtomicGraphics
@@ -29,7 +30,7 @@ extension NSWindow {
 
     /// Makes the window that shows a sheet or an alert over another window: able to take the keyboard, with no title
     /// bar, as the sheets of the Mac.
-    public class func modalSheetWindow(contentRect: NSRect, isAlert: Bool) -> NSWindow {
+    public class func modalSheetWindow(contentRect: AtomicKitPortable.NSRect, isAlert: Bool) -> NSWindow {
         let window = NSWindow(contentRect: contentRect, styleMask: [.titled, .docModalWindow], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         return window
@@ -118,7 +119,7 @@ extension NSWindow {
     }
 
     /// Puts the sheet or the alert at `size`, in the middle of the window it is over.
-    public func resizeAttachedSheet(to size: NSSize) {
+    public func resizeAttachedSheet(to size: AtomicKitPortable.NSSize) {
         let old = screenFrame
         guard old.size != size else { return }
         // The window it is over puts it in its middle.
@@ -155,7 +156,7 @@ extension NSWindow {
     }
 
     /// Changes the frame of the window: its origin is that of the screen, with y going down as in Windows.
-    public func setFrame(_ frame: NSRect, display flag: Bool) {
+    public func setFrame(_ frame: AtomicKitPortable.NSRect, display flag: Bool) {
         guard let hwnd else {
             self.frame = frame
             return
@@ -171,7 +172,7 @@ extension NSWindow {
     }
 
     /// Where the window is on the screen, with y going down as in Windows.
-    public var screenFrame: NSRect {
+    public var screenFrame: AtomicKitPortable.NSRect {
         guard let hwnd else { return frame }
         var shown = RECT()
         GetWindowRect(hwnd, &shown)

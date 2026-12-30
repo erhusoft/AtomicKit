@@ -1,4 +1,5 @@
 #if os(Windows)
+import AtomicKitPortable
 import Foundation
 import WinSDK
 import AtomicGraphics

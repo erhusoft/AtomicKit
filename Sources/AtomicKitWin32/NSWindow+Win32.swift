@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // The Win32 half of NSWindow: what it does with its HWND, its window procedure and how it makes the window.
-// The stored state is in the class, in NSWindow.swift. All of it moves to AtomicKitWin32 later (K1c, W4).
+// Its state is in Win32WindowState; the portable window reaches it through Win32WindowPlatform and Win32WindowBackend.
 #if canImport(WinSDK)
+import AtomicKitPortable
 import Foundation
 import AtomicGraphics
 import WinSDK
 
 extension NSWindow {
-
-    public static let willCloseNotification = Notification.Name("NSWindowWillCloseNotification")
-    public static let didMiniaturizeNotification = Notification.Name("NSWindowDidMiniaturizeNotification")
-    public static let didDeminiaturizeNotification = Notification.Name("NSWindowDidDeminiaturizeNotification")
-    public static let didChangeVisibilityNotification = Notification.Name("NSWindowDidChangeVisibilityNotification")
 
     public var isMiniaturized: Bool { hwnd.map { IsIconic($0) } ?? false }
 
@@ -23,7 +19,7 @@ extension NSWindow {
     }
 
     /// Full monitor bounds and work area (excluding taskbar) in top-left screen coordinates.
-    public var screenMetrics: (bounds: NSRect, visible: NSRect) {
+    public var screenMetrics: (bounds: AtomicKitPortable.NSRect, visible: AtomicKitPortable.NSRect) {
         var info = MONITORINFO()
         info.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
         let monitor = hwnd.map { MonitorFromWindow($0, DWORD(MONITOR_DEFAULTTONEAREST)) }
@@ -64,7 +60,7 @@ extension NSWindow {
     }
 
     /// Creates a non-activating borderless popup panel (e.g. for text input suggestions).
-    public convenience init(nonActivatingPanelRect contentRect: NSRect) {
+    public convenience init(nonActivatingPanelRect contentRect: AtomicKitPortable.NSRect) {
         self.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
         self.isNonActivatingPanel = true
         self.minSize = .zero
@@ -151,7 +147,7 @@ extension NSWindow {
                      UINT(SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
     }
     /// The current pointer position in the window's client coordinates (top-left origin on Windows).
-    public var mouseLocationOutsideOfEventStream: NSPoint {
+    public var mouseLocationOutsideOfEventStream: AtomicKitPortable.NSPoint {
         var pt = POINT()
         guard GetCursorPos(&pt), let hwnd else { return .zero }
         ScreenToClient(hwnd, &pt)
@@ -785,16 +781,6 @@ extension NSWindow {
     public package(set) var hwnd: HWND? {
         get { win32.hwnd }
         set { win32.hwnd = newValue }
-    }
-    /// Whether it is the window of a popover: no frame, and see-through but for the bubble.
-    package var isPopoverWindow: Bool {
-        get { win32.isPopoverWindow }
-        set { win32.isPopoverWindow = newValue }
-    }
-    /// Whether it is a non-activating popup panel (e.g. text suggestions): never steals focus from its owner.
-    package var isNonActivatingPanel: Bool {
-        get { win32.isNonActivatingPanel }
-        set { win32.isNonActivatingPanel = newValue }
     }
     /// Tracks miniaturized state transitions for `didMiniaturizeNotification` / `didDeminiaturizeNotification`.
     package var wasMiniaturized: Bool {

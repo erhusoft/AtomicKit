@@ -71,7 +71,7 @@ public final class NSApplication {
     var pendingAppearance: NSAppearance?
     public private(set) var isRunning: Bool = false
     public private(set) var activationPolicy: ActivationPolicy = .regular
-    public internal(set) var windows: [NSWindow] = []
+    public package(set) var windows: [NSWindow] = []
     public internal(set) var keyWindow: NSWindow?
     fileprivate var usedDefaultTerminationDecision = false
 

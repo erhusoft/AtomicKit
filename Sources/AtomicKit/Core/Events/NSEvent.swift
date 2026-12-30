@@ -63,7 +63,7 @@ public final class NSEvent: @unchecked Sendable {
     public let clickCount: Int
     #if os(Windows)
     /// Whether it comes from a key that is held.
-    public internal(set) var isARepeat = false
+    public package(set) var isARepeat = false
     /// The window that the event came to (`AppKit.NSEvent.window`). Only the main thread touches it.
     public internal(set) nonisolated(unsafe) weak var window: NSWindow?
     /// How much the wheel or the touchpad scrolled sideways (`AppKit.NSEvent.scrollingDeltaX`). The wheel of a mouse

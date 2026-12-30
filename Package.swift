@@ -16,10 +16,14 @@ let windowsTargets: [Target] = [
             .linkedLibrary("gdi32"),
         ]
     ),
-    // Lo que el sistema hace en Windows para las clases portables: diálogos, ventanas… (K1b, subsistema por subsistema).
+    // Lo que el sistema hace en Windows para las clases portables: diálogos, ventanas, menús, el bucle de eventos.
     .target(
         name: "AtomicKitWin32",
-        dependencies: ["AtomicKitPortable", "CAtomicKitWin"],
+        dependencies: [
+            "AtomicKitPortable", "CAtomicKitWin",
+            .product(name: "AtomicGraphics", package: "AtomicGraphics"),
+            .product(name: "AtomicText", package: "AtomicText"),
+        ],
         path: "Sources/AtomicKitWin32"
     ),
 ]

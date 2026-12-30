@@ -9,7 +9,7 @@ extension NSMenu {
     }
 
     @MainActor
-    func update(contextView: NSView?) {
+    package func update(contextView: NSView?) {
         delegate?.menuNeedsUpdate(self)
         guard autoenablesItems else { return }
         let candidates = NSApp.actionCandidates(contextView: contextView)
@@ -40,7 +40,7 @@ extension NSMenu {
     }
 
     @MainActor
-    func performAction(for item: NSMenuItem, contextView: NSView?) {
+    package func performAction(for item: NSMenuItem, contextView: NSView?) {
         guard item.isEnabled, item.submenu == nil else { return }
         let userInfo = ["MenuItem": item]
         if let action: () -> Void = item.action {
