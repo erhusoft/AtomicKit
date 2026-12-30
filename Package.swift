@@ -16,12 +16,20 @@ let windowsTargets: [Target] = [
             .linkedLibrary("gdi32"),
         ]
     ),
+    // Lo que el sistema hace en Windows para las clases portables: diálogos, ventanas… (K1b, subsistema por subsistema).
+    .target(
+        name: "AtomicKitWin32",
+        dependencies: ["AtomicKitPortable", "CAtomicKitWin"],
+        path: "Sources/AtomicKitWin32"
+    ),
 ]
 let windowsDependencies: [Target.Dependency] = ["CAtomicKitWin"]
+let windowsBackend: [Target.Dependency] = ["AtomicKitWin32"]
 let windowsProducts: [Product] = [.library(name: "CAtomicKitWin", targets: ["CAtomicKitWin"])]
 #else
 let windowsTargets: [Target] = []
 let windowsDependencies: [Target.Dependency] = []
+let windowsBackend: [Target.Dependency] = []
 let windowsProducts: [Product] = []
 #endif
 
@@ -52,7 +60,7 @@ let package = Package(
         // Lo que usan AtomicCore y AtomicUI: el único sitio que decide qué se reexporta en cada sistema.
         .target(
             name: "AtomicKit",
-            dependencies: ["AtomicKitPortable"],
+            dependencies: ["AtomicKitPortable"] + windowsBackend,
             path: "Sources/AtomicKitFacade"
         ),
         .testTarget(

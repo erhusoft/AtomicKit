@@ -73,6 +73,7 @@ final class DialogClicker: @unchecked Sendable {
 /// pressed and the state the box took.
 @MainActor @Suite(.serialized, .enabled(if: Desktop.isPresent)) struct TaskDialogTests {
     @Test func theDialogComesUpAndTakesTheBoxAndTheAnswer() async throws {
+        AtomicKitBackend.install()
         let clicker = DialogClicker()
         let clicking = Task.detached { clicker.click() }
         let alert = NSAlert()
