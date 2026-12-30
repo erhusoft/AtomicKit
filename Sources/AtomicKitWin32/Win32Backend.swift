@@ -12,5 +12,7 @@ package enum Win32Backend {
         guard !isInstalled else { return }
         isInstalled = true
         NSAlert.presenter = Win32AlertPresenter()
+        NSSavePanel.presenter = Win32FilePanelPresenter()
+        NSWorkspace.opener = Win32WorkspaceOpener()
     }
 }

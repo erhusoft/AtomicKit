@@ -1,8 +1,6 @@
 import Foundation
 #if canImport(AppKit)
 import AppKit
-#elseif canImport(WinSDK)
-import WinSDK
 #endif
 
 // MARK: - Pending members of NSSavePanel
@@ -62,21 +60,8 @@ extension NSWorkspace {
         guard !fileURLs.isEmpty else { return }
         #if canImport(AppKit)
         AppKit.NSWorkspace.shared.activateFileViewerSelecting(fileURLs)
-        #elseif canImport(WinSDK)
-        for url in fileURLs where url.isFileURL {
-            let winPath = url.path.replacingOccurrences(of: "/", with: "\\")
-            let trimmed = winPath.hasPrefix("\\") && winPath.dropFirst().dropFirst().first == ":"
-                ? String(winPath.dropFirst())
-                : winPath
-            let args = "/select,\"\(trimmed)\""
-            "open".withCString(encodedAs: UTF16.self) { op in
-                "explorer.exe".withCString(encodedAs: UTF16.self) { exe in
-                    args.withCString(encodedAs: UTF16.self) { params in
-                        _ = ShellExecuteW(nil, op, exe, params, nil, SW_SHOWNORMAL)
-                    }
-                }
-            }
-        }
+        #else
+        NSWorkspace.opener?.activateFileViewerSelecting(fileURLs)
         #endif
     }
 }

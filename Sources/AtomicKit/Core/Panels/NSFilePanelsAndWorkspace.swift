@@ -5,9 +5,6 @@ import UniformTypeIdentifiers
 #if canImport(AppKit)
 import AppKit
 #endif
-#if canImport(WinSDK)
-import WinSDK
-#endif
 
 // MARK: - NSSavePanel & NSOpenPanel
 
@@ -61,10 +58,8 @@ open class NSSavePanel: NSPanel {
                 handler(response == .OK ? .OK : .cancel)
             }
         }
-        #elseif canImport(WinSDK)
-        handler(runWindowsFileDialog(owner: NSApplication.shared.keyWindow?.hwnd))
         #else
-        handler(headlessResponse)
+        handler(runWithPresenter(owner: NSApplication.shared.keyWindow))
         #endif
     }
 
@@ -93,11 +88,8 @@ open class NSSavePanel: NSPanel {
                 }
             }
         }
-        #elseif canImport(WinSDK)
-        let owner = (sheetWindow as? NSWindow)?.hwnd ?? NSApplication.shared.keyWindow?.hwnd
-        handler(runWindowsFileDialog(owner: owner))
         #else
-        handler(headlessResponse)
+        handler(runWithPresenter(owner: (sheetWindow as? NSWindow) ?? NSApplication.shared.keyWindow))
         #endif
     }
 
@@ -142,52 +134,14 @@ open class NSSavePanel: NSPanel {
     fileprivate func captureNativeResult(from native: AppKit.NSSavePanel) {
         self.url = native.url
     }
-    #elseif canImport(WinSDK)
-    func runWindowsFileDialog(owner: HWND?) -> NSApplication.ModalResponse {
-        var buffer = Array<WCHAR>(repeating: 0, count: 4096)
-        for (i, unit) in nameFieldStringValue.utf16.prefix(buffer.count - 1).enumerated() { buffer[i] = unit }
-        let filter = Array("All Files\0*.*\0\0".utf16)
-        let initDir = directoryURL.map { Array($0.path.utf16) + [0] }
-        let effectiveTitle = title.isEmpty ? (pendingPrompt ?? "") : title
-        let titleBuf = effectiveTitle.isEmpty ? nil : Array(effectiveTitle.utf16) + [0]
-        let ok: Bool = buffer.withUnsafeMutableBufferPointer { bufPtr in
-            filter.withUnsafeBufferPointer { filterPtr in
-                var ofn = OPENFILENAMEW()
-                ofn.lStructSize = DWORD(MemoryLayout<OPENFILENAMEW>.size)
-                ofn.hwndOwner = owner
-                ofn.lpstrFilter = filterPtr.baseAddress
-                ofn.lpstrFile = bufPtr.baseAddress
-                ofn.nMaxFile = DWORD(bufPtr.count)
-                var flags = DWORD(OFN_EXPLORER | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR)
-                if !pendingCanCreateDirectories { flags |= DWORD(OFN_PATHMUSTEXIST) }
-                ofn.Flags = flags
-                if let initDir {
-                    return initDir.withUnsafeBufferPointer { dirPtr in
-                        ofn.lpstrInitialDir = dirPtr.baseAddress
-                        if let titleBuf {
-                            return titleBuf.withUnsafeBufferPointer { tPtr in
-                                ofn.lpstrTitle = tPtr.baseAddress
-                                return GetSaveFileNameW(&ofn)
-                            }
-                        }
-                        return GetSaveFileNameW(&ofn)
-                    }
-                }
-                if let titleBuf {
-                    return titleBuf.withUnsafeBufferPointer { tPtr in
-                        ofn.lpstrTitle = tPtr.baseAddress
-                        return GetSaveFileNameW(&ofn)
-                    }
-                }
-                return GetSaveFileNameW(&ofn)
-            }
+    #else
+    /// Hands the panel to the presenter that the backend installed; with none, it answers with `headlessResponse`.
+    func runWithPresenter(owner: NSWindow?) -> NSApplication.ModalResponse {
+        guard let presenter = NSSavePanel.presenter else {
+            AtomicKitPending.note("NSSavePanel without a backend")
+            return headlessResponse
         }
-        guard ok else { return .cancel }
-        let end = buffer.firstIndex(of: 0) ?? buffer.count
-        let path = String(decoding: buffer[..<end], as: UTF16.self)
-        guard !path.isEmpty else { return .cancel }
-        self.url = URL(fileURLWithPath: path)
-        return .OK
+        return presenter.run(self, owner: owner)
     }
     #endif
 }
@@ -216,66 +170,6 @@ open class NSOpenPanel: NSSavePanel {
             self.urls = open.urls
         }
     }
-    #elseif canImport(WinSDK)
-    override func runWindowsFileDialog(owner: HWND?) -> NSApplication.ModalResponse {
-        var buffer = Array<WCHAR>(repeating: 0, count: 32_768)
-        let filter = Array("All Files\0*.*\0\0".utf16)
-        let initDir = directoryURL.map { Array($0.path.utf16) + [0] }
-        let titleBuf = title.isEmpty ? nil : Array(title.utf16) + [0]
-        var flags = DWORD(OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR)
-        if allowsMultipleSelection { flags |= DWORD(OFN_ALLOWMULTISELECT) }
-        let ok: Bool = buffer.withUnsafeMutableBufferPointer { bufPtr in
-            filter.withUnsafeBufferPointer { filterPtr in
-                var ofn = OPENFILENAMEW()
-                ofn.lStructSize = DWORD(MemoryLayout<OPENFILENAMEW>.size)
-                ofn.hwndOwner = owner
-                ofn.lpstrFilter = filterPtr.baseAddress
-                ofn.lpstrFile = bufPtr.baseAddress
-                ofn.nMaxFile = DWORD(bufPtr.count)
-                ofn.Flags = flags
-                if let initDir {
-                    return initDir.withUnsafeBufferPointer { dirPtr in
-                        ofn.lpstrInitialDir = dirPtr.baseAddress
-                        if let titleBuf {
-                            return titleBuf.withUnsafeBufferPointer { tPtr in
-                                ofn.lpstrTitle = tPtr.baseAddress
-                                return GetOpenFileNameW(&ofn)
-                            }
-                        }
-                        return GetOpenFileNameW(&ofn)
-                    }
-                }
-                if let titleBuf {
-                    return titleBuf.withUnsafeBufferPointer { tPtr in
-                        ofn.lpstrTitle = tPtr.baseAddress
-                        return GetOpenFileNameW(&ofn)
-                    }
-                }
-                return GetOpenFileNameW(&ofn)
-            }
-        }
-        guard ok else { return .cancel }
-        // Parse null-separated list: either single path, or directory\0file1\0file2\0\0
-        var parts: [String] = []
-        var start = 0
-        while start < buffer.count, buffer[start] != 0 {
-            let end = buffer[start...].firstIndex(of: 0) ?? buffer.count
-            parts.append(String(decoding: buffer[start..<end], as: UTF16.self))
-            start = end + 1
-        }
-        guard !parts.isEmpty else { return .cancel }
-        if parts.count == 1 {
-            let chosen = URL(fileURLWithPath: parts[0])
-            self.url = chosen
-            self.urls = [chosen]
-        } else {
-            let dir = URL(fileURLWithPath: parts[0], isDirectory: true)
-            let chosen = parts.dropFirst().map { dir.appendingPathComponent($0) }
-            self.urls = chosen
-            self.url = chosen.first
-        }
-        return .OK
-    }
     #endif
 }
 
@@ -302,17 +196,8 @@ public final class NSWorkspace {
         }
         #if canImport(AppKit)
         return AppKit.NSWorkspace.shared.open(url)
-        #elseif canImport(WinSDK)
-        let verb = Array("open".utf16) + [0]
-        let target = Array((url.isFileURL ? url.path : url.absoluteString).utf16) + [0]
-        let result = verb.withUnsafeBufferPointer { v in
-            target.withUnsafeBufferPointer { t in
-                ShellExecuteW(nil, v.baseAddress, t.baseAddress, nil, nil, SW_SHOWNORMAL)
-            }
-        }
-        return Int(bitPattern: result) > 32
         #else
-        return false
+        return NSWorkspace.opener?.open(url) ?? false
         #endif
     }
 
@@ -320,3 +205,32 @@ public final class NSWorkspace {
         openedURLs.removeAll()
     }
 }
+
+#if !canImport(AppKit)
+// MARK: - What the backend of the system does
+
+/// What runs a file panel on a system: the backend installs one. It runs the panel modally over `owner`, asking for
+/// files to open when the panel is an `NSOpenPanel` and for where to save otherwise, and fills `url` (and `urls` for
+/// an open panel) with what the user chose.
+@MainActor
+package protocol NSFilePanelPresenter: AnyObject {
+    func run(_ panel: NSSavePanel, owner: NSWindow?) -> NSApplication.ModalResponse
+}
+
+extension NSSavePanel {
+    /// The presenter that the backend of the system installed.
+    package static var presenter: (any NSFilePanelPresenter)?
+}
+
+/// What opens URLs and shows files in the file manager of a system: the backend installs one.
+@MainActor
+package protocol NSWorkspaceOpener: AnyObject {
+    func open(_ url: URL) -> Bool
+    func activateFileViewerSelecting(_ fileURLs: [URL])
+}
+
+extension NSWorkspace {
+    /// The opener that the backend of the system installed.
+    package static var opener: (any NSWorkspaceOpener)?
+}
+#endif
