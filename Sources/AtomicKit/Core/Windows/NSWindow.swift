@@ -266,10 +266,10 @@ open class NSWindow: NSResponder {
     public var preventsApplicationTerminationWhenModal: Bool = false
 
     #if canImport(WinSDK)
-    private var _alphaValue: CGFloat = 1
+    private var _alphaValue: AtomicGraphics.CGFloat = 1
 
     /// How transparent the window is, from 0 (invisible) to 1 (opaque): the fade of the sheets and alerts.
-    public var alphaValue: CGFloat {
+    public var alphaValue: AtomicGraphics.CGFloat {
         get { _alphaValue }
         set {
             _alphaValue = max(0, min(1, newValue))
@@ -280,7 +280,7 @@ open class NSWindow: NSResponder {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle & ~LONG_PTR(WS_EX_LAYERED))
             } else {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, exStyle | LONG_PTR(WS_EX_LAYERED))
-                SetLayeredWindowAttributes(hwnd, 0, BYTE(CGFloat(255) * _alphaValue), UINT(LWA_ALPHA))
+                SetLayeredWindowAttributes(hwnd, 0, BYTE(AtomicGraphics.CGFloat(255) * _alphaValue), UINT(LWA_ALPHA))
             }
         }
     }

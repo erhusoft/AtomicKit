@@ -136,7 +136,7 @@ extension NSWindow {
 
     /// Brings the window in: from `fadeFrom` transparency, at `scaleFrom` of its size around the middle of its place,
     /// and `offsetY` points above it, to its full size and opacity, easing out.
-    public func animateIn(fadeFrom: CGFloat = 0, scaleFrom: CGFloat = 1, offsetY: CGFloat = 0,
+    public func animateIn(fadeFrom: AtomicGraphics.CGFloat = 0, scaleFrom: AtomicGraphics.CGFloat = 1, offsetY: AtomicGraphics.CGFloat = 0,
                           duration: TimeInterval = 0.17) {
         guard let hwnd, isVisible else { return }
         let final = screenFrame
@@ -158,7 +158,7 @@ extension NSWindow {
 
     /// Takes the window out: fades it away while it scales down to `scaleTo` around the middle of its place, easing in;
     /// hides it when it ends, and calls `done`.
-    public func animateOut(scaleTo: CGFloat = 1, duration: TimeInterval = 0.15, done: @escaping () -> Void = {}) {
+    public func animateOut(scaleTo: AtomicGraphics.CGFloat = 1, duration: TimeInterval = 0.15, done: @escaping () -> Void = {}) {
         guard let hwnd, isVisible else {
             done()
             return
