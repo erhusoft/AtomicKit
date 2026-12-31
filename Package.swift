@@ -44,17 +44,21 @@ let package = Package(
         // la fachada, que no cambia, los archivos que la importan no se recompilan y se quedan con la disposición vieja
         // de las clases (campos y tabla de métodos), y el binario revienta.
         .library(name: "AtomicKit", targets: ["AtomicKit", "AtomicKitPortable"]),
+        // UniformTypeIdentifiers en macOS; en Windows, que no lo tiene, `UTType` propio con la misma API.
+        .library(name: "AtomicUniformTypeIdentifiers", targets: ["AtomicUniformTypeIdentifiers"]),
     ] + windowsProducts,
     dependencies: [
         .package(path: "../AtomicGraphics"),
         .package(path: "../AtomicText"),
     ],
     targets: windowsTargets + [
+        .target(name: "AtomicUniformTypeIdentifiers"),
         // Las clases NS* propias, sin nada del sistema: lo de Windows está en AtomicKitWin32, que se pone solo al
         // cargar el programa. En macOS se reexporta de forma provisional hasta que AtomicKit sea AppKit (K6).
         .target(
             name: "AtomicKitPortable",
             dependencies: [
+                "AtomicUniformTypeIdentifiers",
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicText", package: "AtomicText"),
             ],
@@ -76,7 +80,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AtomicKitTests",
-            dependencies: ["AtomicKit", "AtomicKitPortable"],
+            dependencies: ["AtomicKit", "AtomicKitPortable", "AtomicUniformTypeIdentifiers"],
             swiftSettings: [
                 .define("STANDALONE")
             ]

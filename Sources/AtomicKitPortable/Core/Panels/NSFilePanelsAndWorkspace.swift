@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(UniformTypeIdentifiers)
-import UniformTypeIdentifiers
-#endif
+import AtomicUniformTypeIdentifiers
 #if canImport(AppKit)
 import AppKit
 #endif
@@ -17,13 +15,11 @@ open class NSSavePanel: NSPanel {
     var pendingPrompt: String?
     var pendingCanCreateDirectories = true
     public var allowedContentTypeIdentifiers: [String] = []
-    #if canImport(UniformTypeIdentifiers)
     public var allowedContentTypes: [UTType] = [] {
         didSet {
             allowedContentTypeIdentifiers = allowedContentTypes.map(\.identifier)
         }
     }
-    #endif
     public var url: URL?
 
     /// When `true`, `begin` and `beginSheetModal` complete immediately with `headlessResponse` without invoking AppKit.
@@ -123,11 +119,9 @@ open class NSSavePanel: NSPanel {
         if !title.isEmpty { native.title = title }
         if let pendingPrompt, !pendingPrompt.isEmpty { native.prompt = pendingPrompt }
         native.canCreateDirectories = pendingCanCreateDirectories
-        #if canImport(UniformTypeIdentifiers)
         if !allowedContentTypes.isEmpty {
             native.allowedContentTypes = allowedContentTypes
         }
-        #endif
         configure?(native)
     }
 
