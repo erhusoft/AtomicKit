@@ -32,7 +32,42 @@ import WinSDK
         #expect(window.collectionBehavior == [.fullScreenNone])
     }
 
+    @Test func aChildWindowKnowsItsParent() {
+        let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled])
+        parent.backend = HeadlessWindowBackend()
+        let child = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 40), styleMask: [.borderless, .nonactivatingPanel])
+        child.backend = HeadlessWindowBackend()
+        defer { child.close(); parent.close() }
+        parent.addChildWindow(child, ordered: .above)
+        #expect(child.parent === parent && parent.childWindows?.count == 1)
+        parent.removeChildWindow(child)
+        #expect(child.parent == nil && parent.childWindows == nil)
+    }
+
     #if os(Windows)
+    @Test(.enabled(if: Desktop.isPresent)) func aPanelOverItsParentAndTheFrameOnTheScreen() throws {
+        let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+        parent.isReleasedWhenClosed = false
+        let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 100, height: 40),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.isReleasedWhenClosed = false
+        defer { panel.close(); parent.close() }
+        let parentHwnd = try #require(parent.hwnd)
+        parent.setFrame(NSRect(x: 150, y: 120, width: 400, height: 300), display: false)
+        #expect(parent.frame.origin == NSPoint(x: 150, y: 120), "the frame is where the window is on the screen")
+        #expect(parent.convertPoint(toScreen: NSPoint(x: 10, y: 10)) == NSPoint(x: 160, y: 130))
+        let screen = try #require(parent.screen)
+        #expect(screen.visibleFrame.width > 0 && screen.frame.contains(screen.visibleFrame.origin))
+        #expect(panel.isNonActivatingPanel)
+        parent.addChildWindow(panel, ordered: .above)
+        let hwnd = try #require(panel.hwnd, "showing it makes its window")
+        #expect(panel.isVisible && GetWindow(hwnd, UINT(GW_OWNER)) == parentHwnd)
+        #expect(DWORD(GetWindowLongPtrW(hwnd, GWL_EXSTYLE)) & DWORD(WS_EX_NOACTIVATE) != 0)
+        parent.removeChildWindow(panel)
+        #expect(panel.parent == nil && GetWindow(hwnd, UINT(GW_OWNER)) == nil)
+    }
+
     @Test(.enabled(if: Desktop.isPresent)) func theButtonsOfTheWindowFollowItsStyleAndItsCollectionBehavior() throws {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
                               styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)

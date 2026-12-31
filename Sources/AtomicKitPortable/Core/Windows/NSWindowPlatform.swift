@@ -24,6 +24,12 @@ package protocol NSWindowPlatform {
     func collectionBehaviorDidChange(in window: NSWindow)
     /// The height of the title bar, the toolbar and the bars under it, whether or not the content goes under them.
     func titlebarHeight(of window: NSWindow) -> Double
+    /// Shows `child` over `parent`, owned by it.
+    func addChildWindow(_ child: NSWindow, to parent: NSWindow)
+    /// `child` is no longer owned by `parent`.
+    func removeChildWindow(_ child: NSWindow, from parent: NSWindow)
+    /// The screen the window is on.
+    func screen(of window: NSWindow) -> NSScreen?
     /// The look changed: the toolbar takes it.
     func toolbarAppearanceDidChange(in window: NSWindow)
     /// The window closes: its sheets and popovers let go of it.

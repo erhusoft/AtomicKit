@@ -172,7 +172,7 @@ extension NSWindow {
     }
 
     /// Where the window is on the screen, with y going down as in Windows.
-    public var screenFrame: AtomicKitPortable.NSRect {
+    package var screenFrame: AtomicKitPortable.NSRect {
         guard let hwnd else { return frame }
         var shown = RECT()
         GetWindowRect(hwnd, &shown)

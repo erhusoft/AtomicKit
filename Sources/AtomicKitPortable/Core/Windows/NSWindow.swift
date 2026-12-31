@@ -55,6 +55,9 @@ open class NSWindow: NSResponder {
     #if !canImport(AppKit)
     /// How the window takes part in full screen and the rest (`collectionBehavior`).
     package var collectionBehaviorStorage = NSWindowCollectionBehavior()
+    /// The windows attached to this one (`childWindows`) and the one it is attached to (`parent`).
+    package var childWindowStorage: [NSWindow] = []
+    package weak var parentWindowStorage: NSWindow?
     #endif
 
     // Pending AppKit members: storage so that what an app writes can be read back.
@@ -465,6 +468,11 @@ open class NSWindow: NSResponder {
         #if os(Windows)
         // Deferred, as on the Mac, the one who asks makes the window once it has set what it is: a panel that
         // does not activate is one before it has a window, or it would have the one of a plain window.
+        // A panel that does not activate, as in AppKit, never takes the keyboard from the window under it.
+        if self is NSPanel, styleMask.contains(.nonactivatingPanel) {
+            isNonActivatingPanel = true
+            minSize = .zero
+        }
         if !flag { NSWindow.platform?.makeNativeWindow(for: self) }
         #endif
     }

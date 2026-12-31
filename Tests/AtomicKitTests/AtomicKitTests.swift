@@ -170,6 +170,14 @@ struct AtomicKitTests {
 
         #if canImport(Darwin) && !STANDALONE
         // Con AppKit nativo de Apple (no STANDALONE) el frame puede cambiar.
+        #elseif os(Windows)
+        // Con la ventana de Windows el frame sigue a la ventana, como en AppKit; sin ella no se mueve nada.
+        if window.hwnd != nil {
+            #expect(window.frame.origin == NSPoint(x: 200, y: 200))
+        } else {
+            #expect(window.frame.origin == originalOrigin)
+        }
+        window.close()
         #else
         // En STANDALONE (AtomicKit) sin bridge, move(to:) es un no-op seguro.
         #expect(window.frame.origin == originalOrigin)

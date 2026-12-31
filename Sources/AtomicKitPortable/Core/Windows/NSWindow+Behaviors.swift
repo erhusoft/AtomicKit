@@ -41,5 +41,72 @@ extension NSWindow {
 
     /// The number of the window of the system, above 0 while there is one (`AppKit.NSWindow.windowNumber`).
     public var windowNumber: Int { backend?.windowNumber ?? 0 }
+
+    public typealias OrderingMode = NSWindowOrderingMode
+
+    /// The windows attached to this one (`AppKit.NSWindow.childWindows`).
+    public var childWindows: [NSWindow]? { childWindowStorage.isEmpty ? nil : childWindowStorage }
+
+    /// The window this one is attached to (`AppKit.NSWindow.parent`).
+    public var parent: NSWindow? { parentWindowStorage }
+
+    /// Attaches `childWin` to this window and shows it over it (`AppKit.NSWindow.addChildWindow(_:ordered:)`).
+    ///
+    /// - Note: Pending in AtomicKit: the child is shown over the window, owned by it; it does not move with it yet.
+    public func addChildWindow(_ childWin: NSWindow, ordered place: NSWindow.OrderingMode) {
+        childWin.parentWindowStorage?.removeChildWindow(childWin)
+        childWindowStorage.append(childWin)
+        childWin.parentWindowStorage = self
+        #if os(Windows)
+        NSWindow.platform?.addChildWindow(childWin, to: self)
+        #endif
+    }
+
+    /// Detaches `childWin` from this window (`AppKit.NSWindow.removeChildWindow(_:)`).
+    public func removeChildWindow(_ childWin: NSWindow) {
+        guard let index = childWindowStorage.firstIndex(where: { $0 === childWin }) else { return }
+        childWindowStorage.remove(at: index)
+        childWin.parentWindowStorage = nil
+        #if os(Windows)
+        NSWindow.platform?.removeChildWindow(childWin, from: self)
+        #endif
+    }
+
+    /// The screen the window is on (`AppKit.NSWindow.screen`).
+    public var screen: NSScreen? {
+        #if os(Windows)
+        return NSWindow.platform?.screen(of: self)
+        #else
+        return nil
+        #endif
+    }
+
+    /// A rectangle of the window on the screen (`AppKit.NSWindow.convertToScreen(_:)`). The screen coordinates go the
+    /// way the window coordinates do: on Windows, down from the top left.
+    public func convertToScreen(_ rect: NSRect) -> NSRect {
+        NSRect(x: rect.origin.x + frame.origin.x, y: rect.origin.y + frame.origin.y, width: rect.size.width, height: rect.size.height)
+    }
+
+    /// A rectangle of the screen in the window (`AppKit.NSWindow.convertFromScreen(_:)`).
+    public func convertFromScreen(_ rect: NSRect) -> NSRect {
+        NSRect(x: rect.origin.x - frame.origin.x, y: rect.origin.y - frame.origin.y, width: rect.size.width, height: rect.size.height)
+    }
+
+    /// A point of the window on the screen (`AppKit.NSWindow.convertPoint(toScreen:)`).
+    public func convertPoint(toScreen point: NSPoint) -> NSPoint {
+        NSPoint(x: point.x + frame.origin.x, y: point.y + frame.origin.y)
+    }
+
+    /// A point of the screen in the window (`AppKit.NSWindow.convertPoint(fromScreen:)`).
+    public func convertPoint(fromScreen point: NSPoint) -> NSPoint {
+        NSPoint(x: point.x - frame.origin.x, y: point.y - frame.origin.y)
+    }
+}
+
+/// Where a window goes among the others (`AppKit.NSWindow.OrderingMode`).
+public enum NSWindowOrderingMode: Int, Sendable {
+    case below = -1
+    case out = 0
+    case above = 1
 }
 #endif

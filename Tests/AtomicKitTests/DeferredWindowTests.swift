@@ -30,7 +30,8 @@ import AtomicKit
     }
 
     @Test func aNonActivatingPanelIsOneWindowThatNeverActivates() throws {
-        let window = NSWindow(nonActivatingPanelRect: NSRect(x: 0, y: 0, width: 120, height: 40))
+        let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 120, height: 40),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         defer { window.close() }
         let hwnd = try #require(window.hwnd, "the panel has its window")
         // It is a popup of the system that never takes the foreground, out of the taskbar, and with no caption:

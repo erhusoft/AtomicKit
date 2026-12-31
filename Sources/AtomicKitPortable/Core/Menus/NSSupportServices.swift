@@ -9,12 +9,20 @@ import AppKit
 /// An object that describes the attributes of a computer’s monitor (`AppKit.NSScreen`).
 public final class NSScreen: Sendable {
     public let frame: NSRect
+    /// The part of the screen that windows can take: without the menu bar, the Dock or the taskbar
+    /// (`AppKit.NSScreen.visibleFrame`).
+    public let visibleFrame: NSRect
     public let scaleFactor: Double
 
-    public init(frame: NSRect = NSRect(x: 0, y: 0, width: 1920, height: 1080), scaleFactor: Double = 1.0) {
+    public init(frame: NSRect = NSRect(x: 0, y: 0, width: 1920, height: 1080), visibleFrame: NSRect? = nil,
+                scaleFactor: Double = 1.0) {
         self.frame = frame
+        self.visibleFrame = visibleFrame ?? frame
         self.scaleFactor = scaleFactor
     }
+
+    /// The scale factor of the screen (`AppKit.NSScreen.backingScaleFactor`).
+    public var backingScaleFactor: Double { scaleFactor }
 
     public static var main: NSScreen? {
         NSScreen()

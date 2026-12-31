@@ -19,7 +19,7 @@ extension NSWindow {
     }
 
     /// Full monitor bounds and work area (excluding taskbar) in top-left screen coordinates.
-    public var screenMetrics: (bounds: AtomicKitPortable.NSRect, visible: AtomicKitPortable.NSRect) {
+    package var screenMetrics: (bounds: AtomicKitPortable.NSRect, visible: AtomicKitPortable.NSRect) {
         var info = MONITORINFO()
         info.cbSize = DWORD(MemoryLayout<MONITORINFO>.size)
         let monitor = hwnd.map { MonitorFromWindow($0, DWORD(MONITOR_DEFAULTTONEAREST)) }
@@ -61,23 +61,15 @@ extension NSWindow {
         InvalidateRect(hwnd, nil, false)
     }
 
-    /// Creates a non-activating borderless popup panel (e.g. for text input suggestions).
-    public convenience init(nonActivatingPanelRect contentRect: AtomicKitPortable.NSRect) {
-        self.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        self.isNonActivatingPanel = true
-        self.minSize = .zero
-        self.createNativeWindow()
-    }
-
-    /// Shows a non-activating panel owned by `parent` without stealing keyboard focus.
-    public func orderFrontNonActivating(ownedBy parent: NSWindow) {
+    /// Shows the window owned by `parent`, over it: a panel that does not activate leaves the keyboard where it is.
+    func orderFront(ownedBy parent: NSWindow) {
         ensureNativeWindow()
         self.isVisible = true
         guard let hwnd else { return }
         if let parentHwnd = parent.hwnd {
             SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, LONG_PTR(Int(bitPattern: UnsafeRawPointer(parentHwnd))))
         }
-        ShowWindow(hwnd, SW_SHOWNOACTIVATE)
+        ShowWindow(hwnd, isNonActivatingPanel ? SW_SHOWNOACTIVATE : SW_SHOW)
         InvalidateRect(hwnd, nil, false)
         UpdateWindow(hwnd)
     }
@@ -620,6 +612,12 @@ extension NSWindow {
             return 0
 
         case UINT(WM_MOVE):
+            // The frame of a window is where it is on the screen, as in AppKit.
+            if !IsIconic(hwnd) {
+                var shown = RECT()
+                GetWindowRect(hwnd, &shown)
+                window.frame.origin = NSPoint(x: Double(shown.left), y: Double(shown.top))
+            }
             // A sheet goes with the window it is over, and so do the popovers.
             window.placeAttachedSheet()
             window.placeAttachedPopovers()
