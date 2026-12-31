@@ -46,6 +46,14 @@ extension NSApplication {
     }
 }
 
+#if !canImport(AppKit)
+extension NSApplication {
+    /// Posted each time the app has gone over the messages of its windows, after each event
+    /// (`AppKit.NSApplication.didUpdateNotification`).
+    public static let didUpdateNotification = Notification.Name("NSApplicationDidUpdateNotification")
+}
+#endif
+
 extension NSEvent {
     /// Where the pointer is on the screen, in top-left screen coordinates. Any thread may ask.
     package nonisolated(unsafe) static var cursorLocationSource: (@Sendable () -> NSPoint)?

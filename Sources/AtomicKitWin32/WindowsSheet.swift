@@ -4,11 +4,6 @@ import Foundation
 import WinSDK
 import AtomicGraphics
 
-extension NSApplication {
-    /// Posted each time the app has gone over the messages of its windows, as AppKit does after each event.
-    public static let didUpdateNotification = Notification.Name("NSApplicationDidUpdateNotification")
-}
-
 /// The sheets of the windows: which window each one is over, and what to do when it ends.
 @MainActor private enum WindowsSheets {
     static var parents: [ObjectIdentifier: NSWindow] = [:]

@@ -35,15 +35,6 @@ extension NSWindow {
         )
     }
 
-    /// Sets window z-order level: `> 0` topmost (floating/modal), `0` normal, `< 0` bottom (desktop).
-    public func setTopLevel(_ level: Int) {
-        guard let hwnd else { return }
-        let insertAfter: HWND? = level > 0 ? HWND(bitPattern: -1) /* HWND_TOPMOST */
-            : level < 0 ? HWND(bitPattern: 1) /* HWND_BOTTOM */
-            : HWND(bitPattern: -2) /* HWND_NOTOPMOST */
-        SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
-    }
-
     /// Whether the window can be made full size with its button: it can be resized and does not say no to full screen.
     var canZoom: Bool { styleMask.contains(.resizable) && !collectionBehavior.contains(.fullScreenNone) }
 
@@ -142,7 +133,7 @@ extension NSWindow {
                      UINT(SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
     }
     /// The current pointer position in the window's client coordinates (top-left origin on Windows).
-    public var mouseLocationOutsideOfEventStream: AtomicKitPortable.NSPoint {
+    var pointerLocation: AtomicKitPortable.NSPoint {
         var pt = POINT()
         guard GetCursorPos(&pt), let hwnd else { return .zero }
         ScreenToClient(hwnd, &pt)

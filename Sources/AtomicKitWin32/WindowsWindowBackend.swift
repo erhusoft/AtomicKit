@@ -75,8 +75,9 @@ package final class Win32WindowBackend: WindowBackend {
 
     package func setLevel(_ level: NSWindow.Level) {
         guard let hwnd = window.hwnd else { return }
-        let insertAfter = level.rawValue >= NSWindow.Level.floating.rawValue
-            ? HWND(bitPattern: -1) /* HWND_TOPMOST */
+        // Over the others from the floating level up, and under them below the normal one, as the desktop.
+        let insertAfter = level.rawValue >= NSWindow.Level.floating.rawValue ? HWND(bitPattern: -1) /* HWND_TOPMOST */
+            : level.rawValue < NSWindow.Level.normal.rawValue ? HWND(bitPattern: 1) /* HWND_BOTTOM */
             : HWND(bitPattern: -2) /* HWND_NOTOPMOST */
         SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
     }

@@ -24,6 +24,8 @@ extension NSWindow {
         public static let normal = Level(rawValue: 0)
         /// El nivel de las ventanas que flotan sobre las normales.
         public static let floating = Level(rawValue: 3)
+        /// El nivel de los paneles modales.
+        public static let modalPanel = Level(rawValue: 8)
 
         /// El número de nivel que AppKit usa internamente.
         public var rawValue: Int

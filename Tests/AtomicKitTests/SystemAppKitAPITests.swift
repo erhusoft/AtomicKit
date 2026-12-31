@@ -17,6 +17,27 @@ import AtomicKit
         #expect(!NSWorkspace.shared.isSwitchControlEnabled)
     }
 
+    @Test func theAppSaysItUpdatedWithTheNameOfAppKit() {
+        #expect(NSApplication.didUpdateNotification.rawValue == "NSApplicationDidUpdateNotification")
+    }
+
+    @Test(.enabled(if: Desktop.isPresent)) func theLevelPutsTheWindowOverTheOthersOrNot() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let hwnd = try #require(window.hwnd)
+        func isOnTop() -> Bool { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & LONG_PTR(WS_EX_TOPMOST) != 0 }
+        #expect(!isOnTop())
+        window.level = .floating
+        #expect(isOnTop())
+        window.level = .modalPanel
+        #expect(isOnTop())
+        window.level = .normal
+        #expect(!isOnTop())
+        #expect(window.mouseLocationOutsideOfEventStream == window.mouseLocationOutsideOfEventStream)
+    }
+
     @Test(.enabled(if: Desktop.isPresent)) func aMoveOfThePointerThatWaitsIsFoundAndTaken() throws {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.borderless],
                               backing: .buffered, defer: false)

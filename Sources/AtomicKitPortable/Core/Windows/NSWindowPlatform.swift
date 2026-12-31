@@ -50,10 +50,18 @@ package protocol NSWindowPlatform {
     func popoverContentFrame(of window: NSWindow) -> NSRect?
     /// The item of the toolbar that takes an event, if one does.
     func toolbarTarget(of window: NSWindow, for event: NSEvent) -> NSView?
+    /// Where the pointer is now, in the coordinates of the window.
+    func mouseLocation(in window: NSWindow) -> NSPoint
 }
 
 extension NSWindow {
     /// The platform of the windows, which AtomicKitWin32 installs.
     package static var platform: (any NSWindowPlatform)?
+
+    /// Where the pointer is now, in the coordinates of the window, whatever events are waiting
+    /// (`AppKit.NSWindow.mouseLocationOutsideOfEventStream`). The origin is at the top left on Windows.
+    public var mouseLocationOutsideOfEventStream: NSPoint {
+        Self.platform?.mouseLocation(in: self) ?? NSPoint(x: 0, y: 0)
+    }
 }
 #endif
