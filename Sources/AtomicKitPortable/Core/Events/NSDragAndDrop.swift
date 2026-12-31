@@ -22,19 +22,29 @@ public struct NSDragOperation: OptionSet, Sendable, Equatable, Hashable {
 
 /// A single item carried by a pasteboard (`AppKit.NSPasteboardItem`).
 public final class NSPasteboardItem: NSObject, @unchecked Sendable {
-    private var storage: [NSPasteboard.PasteboardType: Data] = [:]
+    /// What it has, in the order the types were given.
+    package private(set) var orderedData: [(type: NSPasteboard.PasteboardType, data: Data)] = []
 
-    public init(dataByType: [NSPasteboard.PasteboardType: Data] = [:]) {
-        self.storage = dataByType
+    public override init() {
+        super.init()
+    }
+
+    public init(dataByType: [NSPasteboard.PasteboardType: Data]) {
+        orderedData = dataByType.sorted { $0.key.rawValue < $1.key.rawValue }.map { (type: $0.key, data: $0.value) }
+        super.init()
+    }
+
+    package init(orderedData: [(type: NSPasteboard.PasteboardType, data: Data)]) {
+        self.orderedData = orderedData
         super.init()
     }
 
     public var types: [NSPasteboard.PasteboardType] {
-        Array(storage.keys)
+        orderedData.map(\.type)
     }
 
     public func data(forType type: NSPasteboard.PasteboardType) -> Data? {
-        storage[type]
+        orderedData.first { $0.type == type }?.data
     }
 
     /// Decodes the stored bytes for the specified type as UTF-8 text.
@@ -45,8 +55,28 @@ public final class NSPasteboardItem: NSObject, @unchecked Sendable {
 
     @discardableResult
     public func setData(_ data: Data, forType type: NSPasteboard.PasteboardType) -> Bool {
-        storage[type] = data
+        if let index = orderedData.firstIndex(where: { $0.type == type }) {
+            orderedData[index].data = data
+        } else {
+            orderedData.append((type: type, data: data))
+        }
         return true
+    }
+
+    /// Puts `string` as `type` (`AppKit.NSPasteboardItem.setString(_:forType:)`).
+    @discardableResult
+    public func setString(_ string: String, forType type: NSPasteboard.PasteboardType) -> Bool {
+        setData(Data(string.utf8), forType: type)
+    }
+
+    /// The bytes of what a writer gives: data as it is, text in UTF-8.
+    static func data(of propertyList: Any?) -> Data? {
+        switch propertyList {
+        case let data as Data: data
+        case let string as String: Data(string.utf8)
+        case let string as NSString: Data(String(string).utf8)
+        default: nil
+        }
     }
 }
 
@@ -79,7 +109,10 @@ extension NSDraggingInfo {
     public var draggingSource: Any? { nil }
 }
 
-extension NSPasteboardItem: NSPasteboardWriting {}
+extension NSPasteboardItem: NSPasteboardWriting {
+    public func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] { types }
+    public func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? { data(forType: type) }
+}
 
 /// Where a drag goes (`AppKit.NSDraggingContext`).
 public enum NSDraggingContext: Int, Sendable {

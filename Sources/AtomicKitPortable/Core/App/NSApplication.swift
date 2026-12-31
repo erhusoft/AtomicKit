@@ -65,7 +65,19 @@ public final class NSApplication {
     public private(set) var activationPolicy: ActivationPolicy = .regular
     public package(set) var windows: [NSWindow] = []
     public internal(set) var keyWindow: NSWindow?
+    /// Whether the app is the one in front (`AppKit.NSApplication.isActive`).
+    public package(set) var isActive: Bool = true
+    /// The types the app gives to the services of other apps and takes from them. Windows has no Services menu, so
+    /// they are only kept.
+    public private(set) var servicesMenuTypes: (send: [NSPasteboard.PasteboardType], return: [NSPasteboard.PasteboardType]) = ([], [])
     fileprivate var usedDefaultTerminationDecision = false
+
+    /// Says what types the app gives to the services and takes from them
+    /// (`AppKit.NSApplication.registerServicesMenuSendTypes(_:returnTypes:)`).
+    public func registerServicesMenuSendTypes(_ sendTypes: [NSPasteboard.PasteboardType],
+                                              returnTypes: [NSPasteboard.PasteboardType]) {
+        servicesMenuTypes = (sendTypes, returnTypes)
+    }
 
     /// Uses the delegate's answer when supplied, and the scene's policy otherwise.
     public func shouldTerminateAfterLastWindowClosed(

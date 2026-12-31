@@ -32,6 +32,10 @@ public final class NSScreen: Sendable {
 // MARK: - Pasteboard & MIME Types (NSPasteboard)
 
 /// An object that transfers data to and from the pasteboard server (`AppKit.NSPasteboard`).
+///
+/// Its items work as AppKit's: `clearContents()` empties it and changes `changeCount`, setting data puts it on the first
+/// item, `writeObjects(_:)` adds items, and the text of several items is read joined by new lines. On Windows the
+/// general one is the clipboard of the system.
 public final class NSPasteboard: @unchecked Sendable {
     /// Standard pasteboard types and MIME mappings.
     public struct PasteboardType: Equatable, Hashable, RawRepresentable, Sendable {
@@ -47,18 +51,28 @@ public final class NSPasteboard: @unchecked Sendable {
 
         public static let string = PasteboardType("public.utf8-plain-text")
         public static let html = PasteboardType("public.html")
+        public static let rtf = PasteboardType("public.rtf")
         public static let png = PasteboardType("public.png")
         public static let tiff = PasteboardType("public.tiff")
+        public static let URL = PasteboardType("public.url")
         public static let fileURL = PasteboardType("public.file-url")
         public static let pdf = PasteboardType("com.adobe.pdf")
         public static let rtfd = PasteboardType("com.apple.rtfd")
+        public static let tabularText = PasteboardType("public.utf8-tab-separated-values-text")
     }
 
     /// The shared general pasteboard.
     public static let general = NSPasteboard(bridgesSystemPasteboard: true)
 
-    private var inMemoryStorage: [PasteboardType: Data] = [:]
-    private var storedItems: [NSPasteboardItem] = []
+    /// A pasteboard of its own, which no other one shares (`AppKit.NSPasteboard.withUniqueName()`).
+    public static func withUniqueName() -> NSPasteboard { NSPasteboard() }
+
+    private var items: [NSPasteboardItem] = []
+    private var count = 0
+    #if !canImport(AppKit)
+    /// The count of the clipboard of the system when its items were last read or written here.
+    private var systemCount: Int?
+    #endif
     private let lock = NSLock()
     public var bridgesSystemPasteboard: Bool
 
@@ -66,32 +80,78 @@ public final class NSPasteboard: @unchecked Sendable {
         self.bridgesSystemPasteboard = bridgesSystemPasteboard
     }
 
+    #if !canImport(AppKit)
+    /// The clipboard of the system, when this one is it.
+    private var system: (any NSPasteboardSystemBackend)? { bridgesSystemPasteboard ? NSPasteboard.system : nil }
+
+    /// What is on it now: on the clipboard of the system, what it has, read again only when it changed.
+    private func currentItems() -> [NSPasteboardItem] {
+        guard let system else { return items }
+        let now = system.changeCount
+        if systemCount != now {
+            items = system.items().map { NSPasteboardItem(orderedData: $0) }
+            systemCount = system.changeCount
+        }
+        return items
+    }
+
+    /// Puts what it has on the clipboard of the system.
+    @discardableResult
+    private func publish() -> Bool {
+        guard let system else { return true }
+        let done = system.write(items.map(\.orderedData))
+        systemCount = system.changeCount
+        return done
+    }
+    #endif
+
+    private func locked<Value>(_ body: () -> Value) -> Value {
+        lock.lock()
+        defer { lock.unlock() }
+        return body()
+    }
+
     /// Monotonically increasing count that changes whenever the pasteboard contents change.
     public var changeCount: Int {
         #if canImport(AppKit)
         if bridgesSystemPasteboard { return AppKit.NSPasteboard.general.changeCount }
         #else
-        if bridgesSystemPasteboard, let system = NSPasteboard.system { return system.changeCount }
+        if let system { return system.changeCount }
         #endif
-        lock.lock()
-        defer { lock.unlock() }
-        return inMemoryStorage.count + storedItems.count
+        return locked { count }
     }
 
-    /// Items carried by this pasteboard (used for drag-and-drop payloads).
+    /// The items it has (`AppKit.NSPasteboard.pasteboardItems`).
     public var pasteboardItems: [NSPasteboardItem]? {
-        lock.lock()
-        defer { lock.unlock() }
-        if !storedItems.isEmpty { return storedItems }
-        if !inMemoryStorage.isEmpty { return [NSPasteboardItem(dataByType: inMemoryStorage)] }
-        return nil
+        locked {
+            #if canImport(AppKit)
+            return items
+            #else
+            return currentItems()
+            #endif
+        }
+    }
+
+    /// The types of its items, in the order they were given (`AppKit.NSPasteboard.types`).
+    public var types: [PasteboardType]? {
+        #if canImport(AppKit)
+        if bridgesSystemPasteboard {
+            return AppKit.NSPasteboard.general.types?.map { PasteboardType($0.rawValue) }
+        }
+        #endif
+        var found: [PasteboardType] = []
+        for item in pasteboardItems ?? [] { for type in item.types where !found.contains(type) { found.append(type) } }
+        return found
     }
 
     /// Replaces the stored pasteboard items (for headless or bridged drag pasteboards).
     public func writeItems(_ items: [NSPasteboardItem]) {
-        lock.lock()
-        defer { lock.unlock() }
-        storedItems = items
+        locked {
+            self.items = items
+            #if !canImport(AppKit)
+            publish()
+            #endif
+        }
     }
 
     #if canImport(AppKit)
@@ -100,13 +160,13 @@ public final class NSPasteboard: @unchecked Sendable {
         let board = NSPasteboard(bridgesSystemPasteboard: false)
         guard let appKitBoard = native as? AppKit.NSPasteboard else { return board }
         let items: [NSPasteboardItem] = (appKitBoard.pasteboardItems ?? []).map { nativeItem in
-            var map: [PasteboardType: Data] = [:]
+            let item = NSPasteboardItem()
             for type in nativeItem.types {
                 if let data = nativeItem.data(forType: type) {
-                    map[PasteboardType(type.rawValue)] = data
+                    item.setData(data, forType: PasteboardType(type.rawValue))
                 }
             }
-            return NSPasteboardItem(dataByType: map)
+            return item
         }
         board.writeItems(items)
         return board
@@ -117,42 +177,82 @@ public final class NSPasteboard: @unchecked Sendable {
     }
     #endif
 
-    /// Clears the contents of the pasteboard.
+    /// Clears the contents of the pasteboard, and gives its new count (`AppKit.NSPasteboard.clearContents()`).
     @discardableResult
     public func clearContents() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        inMemoryStorage.removeAll()
-
         #if canImport(AppKit)
         if bridgesSystemPasteboard {
             return AppKit.NSPasteboard.general.clearContents()
         }
-        #else
-        if bridgesSystemPasteboard { NSPasteboard.system?.clear() }
         #endif
-        return 1
+        return locked {
+            items = []
+            #if !canImport(AppKit)
+            if let system {
+                system.clear()
+                systemCount = system.changeCount
+                return system.changeCount
+            }
+            #endif
+            count += 1
+            return count
+        }
+    }
+
+    /// Clears it and says what types will be on it (`AppKit.NSPasteboard.declareTypes(_:owner:)`).
+    @discardableResult
+    public func declareTypes(_ newTypes: [PasteboardType], owner newOwner: Any?) -> Int {
+        clearContents()
+    }
+
+    /// Says that more types will be on it (`AppKit.NSPasteboard.addTypes(_:owner:)`). Their data is set with
+    /// `setData(_:forType:)`.
+    @discardableResult
+    public func addTypes(_ newTypes: [PasteboardType], owner newOwner: Any?) -> Int {
+        changeCount
+    }
+
+    /// Adds the items of `objects` (`AppKit.NSPasteboard.writeObjects(_:)`).
+    @discardableResult
+    public func writeObjects(_ objects: [any NSPasteboardWriting]) -> Bool {
+        #if canImport(AppKit)
+        // On the Mac the writers are AppKit's.
+        if bridgesSystemPasteboard { return AppKit.NSPasteboard.general.writeObjects(objects) }
+        let added = objects.compactMap { $0 as? NSPasteboardItem }
+        #else
+        let added = objects.map { object -> NSPasteboardItem in
+            if let item = object as? NSPasteboardItem { return item }
+            let item = NSPasteboardItem()
+            for type in object.writableTypes(for: self) {
+                if let data = NSPasteboardItem.data(of: object.pasteboardPropertyList(forType: type)) {
+                    item.setData(data, forType: type)
+                }
+            }
+            return item
+        }
+        #endif
+        return locked {
+            #if !canImport(AppKit)
+            _ = currentItems()
+            #endif
+            items += added
+            #if !canImport(AppKit)
+            return publish()
+            #else
+            return true
+            #endif
+        }
     }
 
     /// Sets string content onto the pasteboard.
     @discardableResult
     public func setString(_ string: String, forType type: PasteboardType = .string) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        if let data = string.data(using: .utf8) {
-            inMemoryStorage[type] = data
-        }
-
         #if canImport(AppKit)
         if bridgesSystemPasteboard {
             return AppKit.NSPasteboard.general.setString(string, forType: AppKit.NSPasteboard.PasteboardType(type.rawValue))
         }
-        #else
-        if bridgesSystemPasteboard, type == .string, let system = NSPasteboard.system {
-            return system.setString(string)
-        }
         #endif
-        return true
+        return setData(Data(string.utf8), forType: type)
     }
 
     /// Reads string content from the pasteboard.
@@ -161,42 +261,68 @@ public final class NSPasteboard: @unchecked Sendable {
         if bridgesSystemPasteboard {
             return AppKit.NSPasteboard.general.string(forType: AppKit.NSPasteboard.PasteboardType(type.rawValue))
         }
-        #else
-        if bridgesSystemPasteboard, type == .string, let system = NSPasteboard.system {
-            return system.string()
-        }
         #endif
-
-        lock.lock()
-        defer { lock.unlock() }
-        guard let data = inMemoryStorage[type] else { return nil }
-        return String(data: data, encoding: .utf8)
+        return data(forType: type).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    /// Sets raw data for a specific MIME pasteboard type.
+    /// Puts `data` on the first item, as `type` (`AppKit.NSPasteboard.setData(_:forType:)`).
     @discardableResult
     public func setData(_ data: Data, forType type: PasteboardType) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        inMemoryStorage[type] = data
-        return true
+        #if canImport(AppKit)
+        if bridgesSystemPasteboard {
+            return AppKit.NSPasteboard.general.setData(data, forType: AppKit.NSPasteboard.PasteboardType(type.rawValue))
+        }
+        #endif
+        return locked {
+            #if !canImport(AppKit)
+            _ = currentItems()
+            #endif
+            if items.isEmpty { items = [NSPasteboardItem()] }
+            items[0].setData(data, forType: type)
+            #if !canImport(AppKit)
+            return publish()
+            #else
+            return true
+            #endif
+        }
     }
 
-    /// Reads raw data for a specific MIME pasteboard type.
+    /// What the first item that has `type` has; for text, that of all the items, a line each
+    /// (`AppKit.NSPasteboard.data(forType:)`).
     public func data(forType type: PasteboardType) -> Data? {
-        lock.lock()
-        defer { lock.unlock() }
-        return inMemoryStorage[type]
+        #if canImport(AppKit)
+        if bridgesSystemPasteboard {
+            return AppKit.NSPasteboard.general.data(forType: AppKit.NSPasteboard.PasteboardType(type.rawValue))
+        }
+        #endif
+        let found = (pasteboardItems ?? []).compactMap { $0.data(forType: type) }
+        guard found.count > 1, type == .string else { return found.first }
+        return Data(found.map { String(decoding: $0, as: UTF8.self) }.joined(separator: "\n").utf8)
     }
 }
 
+#if canImport(AppKit)
+/// On the Mac an item of AtomicKit is a writer of AppKit's, so it goes on AppKit's pasteboards.
+extension NSPasteboardItem: AppKit.NSPasteboardWriting {
+    public func writableTypes(for pasteboard: AppKit.NSPasteboard) -> [AppKit.NSPasteboard.PasteboardType] {
+        types.map { AppKit.NSPasteboard.PasteboardType($0.rawValue) }
+    }
+
+    public func pasteboardPropertyList(forType type: AppKit.NSPasteboard.PasteboardType) -> Any? {
+        data(forType: NSPasteboard.PasteboardType(type.rawValue))
+    }
+}
+#endif
+
 #if !canImport(AppKit)
-/// The clipboard of the system, for the pasteboards that bridge it. The backend installs it; only text goes through.
+/// The clipboard of the system, for the pasteboards that bridge it. The backend installs it.
 package protocol NSPasteboardSystemBackend: Sendable {
     var changeCount: Int { get }
     func clear()
-    func setString(_ string: String) -> Bool
-    func string() -> String?
+    /// The items there: each with its types, in order, and what it has of each.
+    func items() -> [[(type: NSPasteboard.PasteboardType, data: Data)]]
+    /// Puts `items` there in place of what there is.
+    func write(_ items: [[(type: NSPasteboard.PasteboardType, data: Data)]]) -> Bool
 }
 
 extension NSPasteboard {

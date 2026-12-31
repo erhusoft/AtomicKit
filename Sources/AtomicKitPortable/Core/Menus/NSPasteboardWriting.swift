@@ -1,13 +1,31 @@
 #if !canImport(AppKit)
 import Foundation
 
-/// A value that can be represented on a pasteboard.
-///
-/// - Note: Pending in AtomicKit: Defines the writing contract. Pasteboard drag writers are not consumed yet.
-public protocol NSPasteboardWriting: NSObjectProtocol {}
+/// A value that can be put on a pasteboard (`AppKit.NSPasteboardWriting`).
+public protocol NSPasteboardWriting: NSObjectProtocol {
+    /// The types it can be put as.
+    func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType]
+    /// What it is as `type`: data, or text.
+    func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any?
+}
 
-/// Gives file drag delegates a pasteboard writer for an NSURL.
-///
-/// - Note: Pending in AtomicKit: Provides the protocol conformance for file drags.
-extension NSURL: NSPasteboardWriting {}
+/// An address goes as a file or as an address (`AppKit.NSURL` as `NSPasteboardWriting`).
+extension NSURL: NSPasteboardWriting {
+    public func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+        isFileURL ? [.fileURL] : [.URL]
+    }
+
+    public func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+        type == .fileURL || type == .URL ? absoluteString : nil
+    }
+}
+
+/// Text goes as text (`AppKit.NSString` as `NSPasteboardWriting`).
+extension NSString: NSPasteboardWriting {
+    public func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] { [.string] }
+
+    public func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+        type == .string ? String(self) : nil
+    }
+}
 #endif

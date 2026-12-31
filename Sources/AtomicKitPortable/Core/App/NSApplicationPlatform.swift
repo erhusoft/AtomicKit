@@ -51,6 +51,10 @@ extension NSApplication {
     /// Posted each time the app has gone over the messages of its windows, after each event
     /// (`AppKit.NSApplication.didUpdateNotification`).
     public static let didUpdateNotification = Notification.Name("NSApplicationDidUpdateNotification")
+    /// Posted when the app becomes the one in front (`AppKit.NSApplication.didBecomeActiveNotification`).
+    public static let didBecomeActiveNotification = Notification.Name("NSApplicationDidBecomeActiveNotification")
+    /// Posted when another app comes in front (`AppKit.NSApplication.didResignActiveNotification`).
+    public static let didResignActiveNotification = Notification.Name("NSApplicationDidResignActiveNotification")
 }
 #endif
 

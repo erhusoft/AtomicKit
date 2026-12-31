@@ -3,8 +3,19 @@ import Foundation
 import WinSDK
 import AtomicKitPortable
 
-/// The Windows clipboard, as text (`CF_UNICODETEXT`).
+/// The Windows clipboard, with the types other apps read: text (`CF_UNICODETEXT`), `PNG`, `HTML Format`,
+/// `Rich Text Format` and files (`CF_HDROP`). Any other type goes as a format named by its identifier. The items as
+/// they were given also go in a format of their own, so apps of AtomicKit read back the same items.
 final class Win32Pasteboard: NSPasteboardSystemBackend {
+    typealias Item = [(type: NSPasteboard.PasteboardType, data: Data)]
+
+    private static func format(_ name: String) -> UINT { name.withCString(encodedAs: UTF16.self) { RegisterClipboardFormatW($0) } }
+    private static let itemsFormat = format("com.atomickit.pasteboard-items")
+    private static let pngFormat = format("PNG")
+    private static let htmlFormat = format("HTML Format")
+    private static let rtfFormat = format("Rich Text Format")
+    private static let text = UINT(CF_UNICODETEXT), files = UINT(CF_HDROP)
+
     var changeCount: Int { Int(GetClipboardSequenceNumber()) }
 
     func clear() {
@@ -13,26 +24,185 @@ final class Win32Pasteboard: NSPasteboardSystemBackend {
         CloseClipboard()
     }
 
-    func setString(_ string: String) -> Bool {
+    // MARK: Reading
+
+    func items() -> [Item] {
+        guard OpenClipboard(nil) else { return [] }
+        defer { CloseClipboard() }
+        if let data = Self.read(Self.itemsFormat), let items = Self.decode(data) { return items }
+        var first: Item = []
+        if let string = Self.readText() { first.append((.string, Data(string.utf8))) }
+        if let png = Self.read(Self.pngFormat) { first.append((.png, png)) }
+        if let html = Self.read(Self.htmlFormat).flatMap(Self.html(fromClipboard:)) { first.append((.html, html)) }
+        if let rtf = Self.read(Self.rtfFormat) { first.append((.rtf, rtf)) }
+        // The formats that other apps of AtomicKit named by a type identifier.
+        var format = EnumClipboardFormats(0)
+        while format != 0 {
+            if format >= 0xC000, let name = Self.name(of: format), Self.isTypeIdentifier(name),
+               !first.contains(where: { $0.type.rawValue == name }), let data = Self.read(format) {
+                first.append((NSPasteboard.PasteboardType(name), data))
+            }
+            format = EnumClipboardFormats(format)
+        }
+        // Each file is an item, as in the Finder; the first one also takes what else there is.
+        var items: [Item] = Self.readFiles().map { [(.fileURL, Data($0.absoluteString.utf8))] }
+        if items.isEmpty { return first.isEmpty ? [] : [first] }
+        items[0] += first
+        return items
+    }
+
+    private static func read(_ format: UINT) -> Data? {
+        guard IsClipboardFormatAvailable(format), let handle = GetClipboardData(format), let bytes = GlobalLock(handle)
+        else { return nil }
+        defer { GlobalUnlock(handle) }
+        return Data(bytes: bytes, count: Int(GlobalSize(handle)))
+    }
+
+    private static func readText() -> String? {
+        guard IsClipboardFormatAvailable(text), let handle = GetClipboardData(text), let bytes = GlobalLock(handle)
+        else { return nil }
+        defer { GlobalUnlock(handle) }
+        return String(decodingCString: bytes.assumingMemoryBound(to: UInt16.self), as: UTF16.self)
+    }
+
+    private static func readFiles() -> [URL] {
+        guard IsClipboardFormatAvailable(files), let handle = GetClipboardData(files) else { return [] }
+        let drop = HDROP(OpaquePointer(handle))
+        let count = DragQueryFileW(drop, 0xFFFF_FFFF, nil, 0)
+        return (0..<count).compactMap { index in
+            let length = DragQueryFileW(drop, index, nil, 0)
+            guard length > 0 else { return nil }
+            var buffer = [WCHAR](repeating: 0, count: Int(length) + 1)
+            DragQueryFileW(drop, index, &buffer, length + 1)
+            return URL(fileURLWithPath: String(decodingCString: buffer, as: UTF16.self))
+        }
+    }
+
+    private static func name(of format: UINT) -> String? {
+        var buffer = [WCHAR](repeating: 0, count: 256)
+        let length = GetClipboardFormatNameW(format, &buffer, Int32(buffer.count))
+        return length > 0 ? String(decoding: buffer[0..<Int(length)], as: UTF16.self) : nil
+    }
+
+    /// Whether a format name is a type identifier such as `com.example.note`, and not one of the system or of an app.
+    static func isTypeIdentifier(_ name: String) -> Bool {
+        name != "com.atomickit.pasteboard-items" && name.contains(".") && !name.contains(" ")
+            && name.first.map { $0.isLetter } == true && !name.hasSuffix(".")
+    }
+
+    // MARK: Writing
+
+    func write(_ items: [Item]) -> Bool {
         guard OpenClipboard(nil) else { return false }
         defer { CloseClipboard() }
         EmptyClipboard()
-        let utf16 = Array(string.utf16) + [0]
-        let byteCount = utf16.count * MemoryLayout<UInt16>.stride
-        guard let hGlobal = GlobalAlloc(UINT(GHND), numericCast(byteCount)) else { return false }
-        guard let pGlobal = GlobalLock(hGlobal) else { GlobalFree(hGlobal); return false }
-        _ = memcpy(pGlobal, utf16, byteCount)
-        GlobalUnlock(hGlobal)
+        guard !items.isEmpty else { return true }
+        var done = Self.put(Self.encode(items), as: Self.itemsFormat)
+        // The text of all the items, a line each, as AppKit reads it.
+        let strings = items.compactMap { item in item.first { $0.type == .string }.map { String(decoding: $0.data, as: UTF8.self) } }
+        if !strings.isEmpty {
+            done = Self.put(Data((strings.joined(separator: "\n").utf16 + [0]).flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }),
+                            as: Self.text) && done
+        }
+        let fileURLs = items.compactMap { item in
+            item.first { $0.type == .fileURL }.flatMap { URL(string: String(decoding: $0.data, as: UTF8.self)) }
+        }.filter(\.isFileURL)
+        if !fileURLs.isEmpty { done = Self.put(Self.dropFiles(fileURLs), as: Self.files) && done }
+        for (type, data) in items[0] {
+            switch type {
+            case .string, .fileURL: continue
+            case .png: done = Self.put(data, as: Self.pngFormat) && done
+            case .html: done = Self.put(Self.clipboardHTML(data), as: Self.htmlFormat) && done
+            case .rtf: done = Self.put(data, as: Self.rtfFormat) && done
+            default: done = Self.put(data, as: Self.format(type.rawValue)) && done
+            }
+        }
+        return done
+    }
+
+    private static func put(_ data: Data, as format: UINT) -> Bool {
+        guard let handle = GlobalAlloc(UINT(GHND), SIZE_T(max(data.count, 1))) else { return false }
+        guard let bytes = GlobalLock(handle) else { GlobalFree(handle); return false }
+        data.withUnsafeBytes { if let base = $0.baseAddress { _ = memcpy(bytes, base, data.count) } }
+        GlobalUnlock(handle)
         // When the clipboard takes the memory it owns it; otherwise it is still ours to free.
-        if SetClipboardData(UINT(CF_UNICODETEXT), hGlobal) == nil { GlobalFree(hGlobal); return false }
+        if SetClipboardData(format, handle) == nil { GlobalFree(handle); return false }
         return true
     }
 
-    func string() -> String? {
-        guard OpenClipboard(nil) else { return nil }
-        defer { CloseClipboard() }
-        guard let hData = GetClipboardData(UINT(CF_UNICODETEXT)), let pData = GlobalLock(hData) else { return nil }
-        defer { GlobalUnlock(hData) }
-        return String(decodingCString: pData.assumingMemoryBound(to: UInt16.self), as: UTF16.self)
+    /// `DROPFILES` and the paths after it, each ended by a zero and all by another.
+    private static func dropFiles(_ urls: [URL]) -> Data {
+        var data = Data()
+        func dword(_ value: UInt32) { withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) } }
+        dword(20)               // pFiles: where the paths begin
+        dword(0); dword(0)      // pt
+        dword(0)                // fNC
+        dword(1)                // fWide
+        for url in urls {
+            for unit in url.withUnsafeFileSystemRepresentation({ String(cString: $0!) }).replacingOccurrences(of: "/", with: "\\").utf16 + [0] {
+                withUnsafeBytes(of: unit.littleEndian) { data.append(contentsOf: $0) }
+            }
+        }
+        data.append(contentsOf: [0, 0])
+        return data
+    }
+
+    // MARK: Items of AtomicKit
+
+    private struct Stored: Codable {
+        var types: [String]
+        var data: [Data]
+    }
+
+    /// Its length first, as the memory of the clipboard may be longer than what was put in it.
+    static func encode(_ items: [Item]) -> Data {
+        let stored = items.map { Stored(types: $0.map(\.type.rawValue), data: $0.map(\.data)) }
+        let list = (try? PropertyListEncoder().encode(stored)) ?? Data()
+        return withUnsafeBytes(of: UInt64(list.count).littleEndian) { Data($0) } + list
+    }
+
+    static func decode(_ data: Data) -> [Item]? {
+        guard data.count >= 8 else { return nil }
+        let length = data.prefix(8).enumerated().reduce(0) { $0 | Int($1.element) << (8 * $1.offset) }
+        guard length <= data.count - 8,
+              let stored = try? PropertyListDecoder().decode([Stored].self, from: data.dropFirst(8).prefix(length))
+        else { return nil }
+        return stored.map { item in zip(item.types, item.data).map { (NSPasteboard.PasteboardType($0), $1) } }
+    }
+
+    // MARK: HTML
+
+    /// The page in the format of the clipboard, with the header that says where it is.
+    static func clipboardHTML(_ html: Data) -> Data {
+        let page = String(decoding: html, as: UTF8.self)
+        let hasBody = page.range(of: "<body", options: .caseInsensitive) != nil
+        let document = hasBody ? page : "<html><body><!--StartFragment-->\(page)<!--EndFragment--></body></html>"
+        let header = "Version:0.9\r\nStartHTML:0000000000\r\nEndHTML:0000000000\r\nStartFragment:0000000000\r\nEndFragment:0000000000\r\n"
+        let bytes = Array(document.utf8), start = header.utf8.count
+        func offset(of marker: String, after: Bool) -> Int {
+            guard let range = document.range(of: marker) else { return after ? start : start + bytes.count }
+            return start + document.utf8.distance(from: document.startIndex, to: after ? range.upperBound : range.lowerBound)
+        }
+        let fragmentStart = hasBody && document.range(of: "<!--StartFragment-->") == nil
+            ? offset(of: ">", after: true) : offset(of: "<!--StartFragment-->", after: true)
+        let fragmentEnd = hasBody && document.range(of: "<!--EndFragment-->") == nil
+            ? start + bytes.count : offset(of: "<!--EndFragment-->", after: false)
+        func ten(_ value: Int) -> String { String(repeating: "0", count: max(0, 10 - String(value).count)) + String(value) }
+        let filled = "Version:0.9\r\nStartHTML:\(ten(start))\r\nEndHTML:\(ten(start + bytes.count))\r\n"
+            + "StartFragment:\(ten(fragmentStart))\r\nEndFragment:\(ten(fragmentEnd))\r\n"
+        return Data(filled.utf8) + Data(bytes) + Data([0])
+    }
+
+    /// The page that the clipboard has, without its header.
+    static func html(fromClipboard data: Data) -> Data? {
+        let bytes = data.prefix { $0 != 0 }
+        let head = String(decoding: bytes.prefix(512), as: UTF8.self)
+        func number(_ key: String) -> Int? {
+            guard let range = head.range(of: key + ":") else { return nil }
+            return Int(head[range.upperBound...].prefix { $0.isNumber })
+        }
+        guard let start = number("StartHTML"), start >= 0, start <= bytes.count else { return nil }
+        let end = min(number("EndHTML").flatMap { $0 > start ? $0 : nil } ?? bytes.count, bytes.count)
+        return Data(bytes[bytes.startIndex + start ..< bytes.startIndex + end])
     }
 }

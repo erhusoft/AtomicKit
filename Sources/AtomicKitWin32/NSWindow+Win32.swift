@@ -431,6 +431,17 @@ extension NSWindow {
             Win32Accessibility.press(hwnd: UInt(bitPattern: hwnd), id: Int(clamping: Int64(bitPattern: wParam)))
             return 0
 
+        case UINT(WM_ACTIVATEAPP):
+            // The app as a whole: once for each of its windows, so it is told only when it changes.
+            let active = wParam != 0
+            if NSApplication.shared.isActive != active {
+                NSApplication.shared.isActive = active
+                NotificationCenter.default.post(name: active ? NSApplication.didBecomeActiveNotification
+                                                    : NSApplication.didResignActiveNotification,
+                                                object: NSApplication.shared)
+            }
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
         case UINT(WM_ACTIVATE):
             if wParam & 0xFFFF == WPARAM(WA_INACTIVE) {
                 if window.isKeyWindow {
