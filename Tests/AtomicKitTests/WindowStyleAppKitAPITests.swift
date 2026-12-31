@@ -32,6 +32,17 @@ import WinSDK
         #expect(window.collectionBehavior == [.fullScreenNone])
     }
 
+    @Test func theEffectiveAppearanceIsTheWindowsOwnOrElseTheApplications() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled])
+        window.backend = HeadlessWindowBackend()
+        defer { window.close() }
+        #expect(window.effectiveAppearance == NSApplication.shared.effectiveAppearance)
+        window.appearance = NSAppearance(named: .darkAqua)
+        #expect(window.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua && window.isDark)
+        window.appearance = NSAppearance(named: .aqua)
+        #expect(window.effectiveAppearance.name == .aqua && !window.isDark)
+    }
+
     @Test func aChildWindowKnowsItsParent() {
         let parent = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled])
         parent.backend = HeadlessWindowBackend()

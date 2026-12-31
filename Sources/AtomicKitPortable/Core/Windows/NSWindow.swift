@@ -922,10 +922,12 @@ open class NSWindow: NSResponder {
 // What the rest of AtomicKit asks of a window on Windows. These are the doors that W3 (K1c) puts behind the surface
 // of the window, so that no file but this one and NSWindow+Win32.swift touches its HWND.
 extension NSWindow {
-    /// Whether the window shows the dark look: the one it asked for, or else the one of the system.
-    public var isDark: Bool {
-        appearance.map { $0.name == .darkAqua } ?? (NSApplication.platform?.systemIsDark ?? false)
-    }
+    /// The look the window shows: the one it asked for, or else the one of the application
+    /// (`AppKit.NSWindow.effectiveAppearance`).
+    public var effectiveAppearance: NSAppearance { appearance ?? NSApplication.shared.effectiveAppearance }
+
+    /// Whether the window shows the dark look.
+    package var isDark: Bool { effectiveAppearance.name == .darkAqua }
 
     /// The application changed its look: the window takes it and draws itself again.
     func applicationAppearanceDidChange() {
