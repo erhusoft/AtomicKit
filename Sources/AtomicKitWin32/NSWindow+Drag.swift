@@ -120,19 +120,32 @@ extension NSWindow {
     }
 
     /// Runs a drag of OLE for a drag that began in a view of this window: it carries the number of the drag, for the
-    /// windows of this app, and its text, for the others. As in AppKit, it begins once the call that asked for it is over.
+    /// windows of this app, and its items, for the others. As in AppKit, it begins once the call that asked for it is over.
     func runDrag(_ session: NSDraggingSession) {
         guard let hwnd else { return }
-        let key = UInt(bitPattern: hwnd), id = UInt64(session.draggingSequenceNumber), text = session.text
+        let key = UInt(bitPattern: hwnd), id = UInt64(session.draggingSequenceNumber)
+        let items: WindowsDnDRouter.Items = (session.draggingPasteboard.pasteboardItems ?? []).map(\.orderedData)
+        let effects = Self.effects(session.source.draggingSession(session, sourceOperationMaskFor: .outsideApplication))
         Win32Drags.sessions[id] = session
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                let effect = WindowsDnDRouter.shared.beginDrag(hwnd: key, payloadId: id, text: text)
+                let effect = WindowsDnDRouter.shared.beginDrag(hwnd: key, payloadId: id, items: items, effects: effects)
                 Win32Drags.sessions[id] = nil
-                let operation: NSDragOperation = effect == 0 ? [] : (effect & 2) != 0 ? .move : .copy
+                let operation: NSDragOperation = effect == 0 ? [] : (effect & 2) != 0 ? .move : (effect & 4) != 0 ? .link : .copy
                 session.source.draggingSession(session, endedAt: NSEvent.mouseLocation, operation: operation)
             }
         }
+    }
+
+    /// The effects of OLE for what the source allows outside the app. Where it allows a copy, a copy is all that is
+    /// offered: Explorer would otherwise move a file that is dragged to the same disk, and take it from where it was.
+    static func effects(_ allowed: NSDragOperation) -> Int32 {
+        let copy: Int32 = 1, move: Int32 = 2, link: Int32 = 4
+        var effects: Int32 = 0
+        if !allowed.intersection([.copy, .generic]).isEmpty { effects |= copy }
+        if allowed.contains(.move), effects == 0 { effects |= move }
+        if allowed.contains(.link) { effects |= link }
+        return effects == 0 ? copy : effects
     }
 }
 #endif

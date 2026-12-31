@@ -95,14 +95,37 @@ import WinSDK
         atkwin_drop_unregister(UnsafeMutableRawPointer(bitPattern: hwnd))
     }
 
-    /// Starts a drag of OLE from the window: it carries the id of the payload of this app, and the text of what is
-    /// dragged for the apps of outside. It runs its own loop and returns the effect with which it ended.
-    package func beginDrag(hwnd: UInt, payloadId: UInt64, text: String?) -> Int32 {
-        nonisolated(unsafe) let (pointer, payload, carried) = (UnsafeMutableRawPointer(bitPattern: hwnd), payloadId, text)
-        if let carried {
-            return carried.withCString { atkwin_drag_begin(pointer, payload, $0) }
+    /// Starts a drag of OLE from the window: it carries the id of the payload of this app, for its windows, and
+    /// `items` in the formats of the system, for the other apps, with the effects it allows (`DROPEFFECT_*`). It runs
+    /// its own loop and returns the effect with which it ended.
+    package func beginDrag(hwnd: UInt, payloadId: UInt64, items: Items, effects: Int32) -> Int32 {
+        let formats = Win32Pasteboard.formats(of: items)
+        return withFormats(formats[...]) { list in
+            nonisolated(unsafe) let pointer = UnsafeMutableRawPointer(bitPattern: hwnd)
+            return list.withUnsafeBufferPointer {
+                atkwin_drag_begin(pointer, payloadId, $0.baseAddress, Int32($0.count), effects)
+            }
         }
-        return atkwin_drag_begin(pointer, payload, nil)
+    }
+
+    /// Runs `body` with what a drag of `items` gives the other apps, read as a target of OLE reads it.
+    func withDragData<Result>(payloadId: UInt64, items: Items, _ body: (Dragged) -> Result) -> Result {
+        withFormats(Win32Pasteboard.formats(of: items)[...]) { list in
+            let object = list.withUnsafeBufferPointer { atkwin_drag_data(payloadId, $0.baseAddress, Int32($0.count)) }
+            defer { atkwin_release(object) }
+            return body(Dragged(object: object!))
+        }
+    }
+
+    /// Runs `body` with the formats as the shim takes them, while their bytes are there.
+    private func withFormats<Result>(_ formats: ArraySlice<(format: UINT, data: Data)>, _ list: [AtkDragFormat] = [],
+                                     _ body: ([AtkDragFormat]) -> Result) -> Result {
+        guard let first = formats.first else { return body(list) }
+        return first.data.withUnsafeBytes { bytes in
+            let format = AtkDragFormat(format: first.format, bytes: bytes.bindMemory(to: UInt8.self).baseAddress,
+                                       size: Int64(bytes.count))
+            return withFormats(formats.dropFirst(), list + [format], body)
+        }
     }
 }
 

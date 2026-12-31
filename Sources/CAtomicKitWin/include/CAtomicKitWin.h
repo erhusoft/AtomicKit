@@ -43,9 +43,23 @@ uint8_t* atkwin_data_copy(void* data, uint32_t format, int64_t* size);
 // Frees what atkwin_data_copy gave.
 void atkwin_free(void* bytes);
 
-// Starts a drag of OLE that carries `payloadId` in the private format of the app and `text` (UTF-8, may be null) as
-// plain text. Runs its own loop of messages and returns the final effect (DROPEFFECT_*), or 0 when it was cancelled.
-int32_t atkwin_drag_begin(void* hwnd, uint64_t payloadId, const char* text);
+// One format of what a drag carries: its clipboard format and its bytes.
+typedef struct AtkDragFormat {
+    uint32_t format;
+    const uint8_t* bytes;
+    int64_t size;
+} AtkDragFormat;
+
+// The IDataObject that a drag carries, as atkwin_drag_begin makes it. atkwin_release lets it go.
+void* atkwin_drag_data(uint64_t payloadId, const AtkDragFormat* formats, int32_t count);
+
+// Releases an object of COM.
+void atkwin_release(void* object);
+
+// Starts a drag of OLE that carries `payloadId` in the private format of the app, for its windows, and `formats` for
+// the other apps, with the effects that it allows (DROPEFFECT_*). Runs its own loop of messages and returns the final
+// effect, or 0 when it was cancelled.
+int32_t atkwin_drag_begin(void* hwnd, uint64_t payloadId, const AtkDragFormat* formats, int32_t count, int32_t effects);
 
 // ── UI Automation ──────────────────────────────────────────────────────────
 // The tree is a flat array of nodes that Swift refreshes; UIA reads it from its own threads, which the shim serves

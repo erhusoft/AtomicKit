@@ -126,7 +126,7 @@ final class Win32Pasteboard: NSPasteboardSystemBackend {
 
     /// Whether a format name is a type identifier such as `com.example.note`, and not one of the system or of an app.
     static func isTypeIdentifier(_ name: String) -> Bool {
-        name != "com.atomickit.pasteboard-items" && name.contains(".") && !name.contains(" ")
+        !["com.atomickit.pasteboard-items", "com.atomickit.drag-number"].contains(name) && name.contains(".") && !name.contains(" ")
             && name.first.map { $0.isLetter } == true && !name.hasSuffix(".")
     }
 
@@ -136,28 +136,36 @@ final class Win32Pasteboard: NSPasteboardSystemBackend {
         guard OpenClipboard(nil) else { return false }
         defer { CloseClipboard() }
         EmptyClipboard()
-        guard !items.isEmpty else { return true }
-        var done = Self.put(Self.encode(items), as: Self.itemsFormat)
-        // The text of all the items, a line each, as AppKit reads it.
+        return Self.formats(of: items).reduce(true) { done, entry in Self.put(entry.data, as: entry.format) && done }
+    }
+
+    /// The formats of the system for `items`, as the clipboard and a drag of OLE give them to other apps: the items as
+    /// they are, for apps of AtomicKit; the text of all of them, a line each, as AppKit reads it; their files; and the
+    /// other types of the first one.
+    static func formats(of items: [Item]) -> [(format: UINT, data: Data)] {
+        guard !items.isEmpty else { return [] }
+        var formats: [(format: UINT, data: Data)] = [(itemsFormat, encode(items))]
         let strings = items.compactMap { item in item.first { $0.type == .string }.map { String(decoding: $0.data, as: UTF8.self) } }
         if !strings.isEmpty {
-            done = Self.put(Data((strings.joined(separator: "\n").utf16 + [0]).flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }),
-                            as: Self.text) && done
+            formats.append((text, Data((strings.joined(separator: "\n").utf16 + [0]).flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] })))
         }
         let fileURLs = items.compactMap { item in
             item.first { $0.type == .fileURL }.flatMap { URL(string: String(decoding: $0.data, as: UTF8.self)) }
         }.filter(\.isFileURL)
-        if !fileURLs.isEmpty { done = Self.put(Self.dropFiles(fileURLs), as: Self.files) && done }
+        if !fileURLs.isEmpty { formats.append((files, dropFiles(fileURLs))) }
         for (type, data) in items[0] {
             switch type {
             case .string, .fileURL: continue
-            case .png: done = Self.put(data, as: Self.pngFormat) && done
-            case .html: done = Self.put(Self.clipboardHTML(data), as: Self.htmlFormat) && done
-            case .rtf: done = Self.put(data, as: Self.rtfFormat) && done
-            default: done = Self.put(data, as: Self.format(type.rawValue)) && done
+            case .png: formats.append((pngFormat, data))
+            case .html: formats.append((htmlFormat, clipboardHTML(data)))
+            case .rtf: formats.append((rtfFormat, data))
+            case .URL:
+                formats.append((format(type.rawValue), data))
+                formats.append((link, Data((String(decoding: data, as: UTF8.self).utf16 + [0]).flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] })))
+            default: formats.append((format(type.rawValue), data))
             }
         }
-        return done
+        return formats
     }
 
     private static func put(_ data: Data, as format: UINT) -> Bool {

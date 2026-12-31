@@ -170,12 +170,6 @@ open class NSDraggingSession {
         draggingPasteboard = NSPasteboard()
         draggingPasteboard.writeItems(items.compactMap { $0.item as? NSPasteboardItem })
     }
-
-    /// The text of what is dragged, for the apps that only read text: that of each item, one a line.
-    package var text: String? {
-        let lines = items.compactMap { ($0.item as? NSPasteboardItem)?.string(forType: .string) }
-        return lines.isEmpty ? nil : lines.joined(separator: "\n")
-    }
 }
 
 extension NSView {

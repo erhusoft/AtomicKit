@@ -1,6 +1,7 @@
 #if !canImport(AppKit)
 import Testing
 import struct Foundation.Data
+import struct Foundation.URL
 @testable import AtomicKitPortable
 import AtomicKit
 #if os(Windows)
@@ -59,7 +60,7 @@ import WinSDK
         let source = Source()
         let session = view.beginDraggingSession(with: [NSDraggingItem(pasteboardWriter: one), NSDraggingItem(pasteboardWriter: two)],
                                                 event: NSEvent(type: .leftMouseDragged, location: NSPoint(x: 0, y: 0)), source: source)
-        #expect(session.text == "first\nsecond")
+        #expect(session.draggingPasteboard.string(forType: .string) == "first\nsecond")
         #expect(session.draggingPasteboard.pasteboardItems?.count == 2)
         #expect(session.source.draggingSession(session, sourceOperationMaskFor: .withinApplication) == .move)
         let next = view.beginDraggingSession(with: [], event: NSEvent(type: .leftMouseDragged, location: NSPoint(x: 0, y: 0)),
@@ -102,6 +103,45 @@ import WinSDK
         left.unregisterDraggedTypes()
         right.unregisterDraggedTypes()
         #expect(WindowsDnDRouter.shared.routes[key] == nil)
+    }
+
+    /// What this app drags goes to the others in the formats of the system, as the clipboard gives them: the items as
+    /// they are for apps of AtomicKit, and text, files and links for the rest.
+    @Test func whatThisAppDragsGoesOutInTheFormatsOfTheSystem() throws {
+        let file = URL(fileURLWithPath: "C:\\Temp\\dragged.txt")
+        let items: WindowsDnDRouter.Items = [
+            [(.fileURL, Data(file.absoluteString.utf8)), (.string, Data("dragged.txt".utf8)),
+             (.URL, Data("https://example.com/a".utf8)), (NSPasteboard.PasteboardType("com.example.note"), Data([1]))],
+            [(.string, Data("second".utf8))],
+        ]
+        let itemsFormat = "com.atomickit.pasteboard-items".withCString(encodedAs: UTF16.self) { RegisterClipboardFormatW($0) }
+        struct Without: Win32Pasteboard.Source {
+            let dragged: WindowsDnDRouter.Dragged, left: UINT
+            func formats() -> [UINT] { dragged.formats().filter { $0 != left } }
+            func data(_ format: UINT) -> Data? { format == left ? nil : dragged.data(format) }
+        }
+        // An app of AtomicKit reads the same items back; the rest read the formats of the system.
+        let (back, other, hasFiles) = WindowsDnDRouter.shared.withDragData(payloadId: 9, items: items) { dragged in
+            (Win32Pasteboard.items(from: dragged), Win32Pasteboard.items(from: Without(dragged: dragged, left: itemsFormat)),
+             dragged.formats().contains(UINT(CF_HDROP)))
+        }
+        #expect(back.map { $0.map(\.type) } == items.map { $0.map(\.type) })
+        #expect(back.last?.first?.data == Data("second".utf8))
+        let first = try #require(other.first)
+        #expect(other.count == 1)
+        #expect(first.map(\.type) == [.fileURL, .string, .URL, NSPasteboard.PasteboardType("com.example.note")])
+        #expect(String(decoding: first[0].data, as: UTF8.self).hasSuffix("dragged.txt"))
+        #expect(String(decoding: first[1].data, as: UTF8.self) == "dragged.txt\nsecond")
+        #expect(hasFiles)
+    }
+
+    /// Where the source allows a copy, Explorer is offered only a copy, so it never takes a file away from the app.
+    @Test func outsideTheAppACopyIsOfferedWhereItIsAllowed() {
+        #expect(NSWindow.effects(.every) == 1 | 4)
+        #expect(NSWindow.effects(.copy) == 1)
+        #expect(NSWindow.effects(.move) == 2)
+        #expect(NSWindow.effects([.copy, .move]) == 1)
+        #expect(NSWindow.effects([]) == 1)
     }
 
     /// What another app drags arrives with the types of AppKit: text, the files of Explorer, a link of a browser and the

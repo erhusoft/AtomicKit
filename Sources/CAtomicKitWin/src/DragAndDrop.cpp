@@ -9,6 +9,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <utility>
+#include <vector>
 
 static AtkDndCallbacks g_callbacks = {};
 static bool g_oleInitialized = false;
@@ -25,45 +27,85 @@ int32_t atkwin_ole_init(void) {
 // ── El formato privado que lleva el id del payload de esta app ─────────────
 static UINT g_privateFormat = 0;
 static UINT privateFormat() {
-    if (!g_privateFormat) g_privateFormat = RegisterClipboardFormatW(L"com.atomicui.drag");
+    if (!g_privateFormat) g_privateFormat = RegisterClipboardFormatW(L"com.atomickit.drag-number");
     return g_privateFormat;
 }
 
-// ── IDataObject: texto plano (CF_UNICODETEXT) + el id del payload (formato privado) ─────────────
+// ── IDataObject: los formatos que da Swift + el id del payload (formato privado) ─────────────
+static HGLOBAL globalWith(const void* bytes, SIZE_T size) {
+    HGLOBAL global = GlobalAlloc(GMEM_MOVEABLE, size ? size : 1);
+    if (!global) return nullptr;
+    auto dst = GlobalLock(global);
+    if (!dst) { GlobalFree(global); return nullptr; }
+    if (size && bytes) memcpy(dst, bytes, size);
+    GlobalUnlock(global);
+    return global;
+}
+
+static HGLOBAL globalDup(HGLOBAL source) {
+    SIZE_T size = GlobalSize(source);
+    auto src = GlobalLock(source);
+    if (!src) return nullptr;
+    HGLOBAL copy = globalWith(src, size);
+    GlobalUnlock(source);
+    return copy;
+}
+
+// Lo que se pregunta con EnumFormatEtc: la lista de formatos, en su orden.
+class FormatList : public IEnumFORMATETC {
+    LONG refs = 1;
+    std::vector<FORMATETC> formats;
+    size_t next = 0;
+public:
+    FormatList(const std::vector<FORMATETC>& all, size_t at) : formats(all), next(at) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
+        if (!out) return E_POINTER;
+        if (riid == IID_IUnknown || riid == IID_IEnumFORMATETC) { *out = static_cast<IEnumFORMATETC*>(this); AddRef(); return S_OK; }
+        *out = nullptr; return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs)); }
+    ULONG STDMETHODCALLTYPE Release() override { ULONG left = static_cast<ULONG>(InterlockedDecrement(&refs)); if (!left) delete this; return left; }
+    HRESULT STDMETHODCALLTYPE Next(ULONG count, FORMATETC* out, ULONG* fetched) override {
+        if (!out) return E_POINTER;
+        ULONG given = 0;
+        while (given < count && next < formats.size()) out[given++] = formats[next++];
+        if (fetched) *fetched = given;
+        return given == count ? S_OK : S_FALSE;
+    }
+    HRESULT STDMETHODCALLTYPE Skip(ULONG count) override {
+        next += count;
+        if (next > formats.size()) { next = formats.size(); return S_FALSE; }
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Reset() override { next = 0; return S_OK; }
+    HRESULT STDMETHODCALLTYPE Clone(IEnumFORMATETC** out) override {
+        if (!out) return E_POINTER;
+        *out = new FormatList(formats, next);
+        return S_OK;
+    }
+};
+
 class DataObject : public IDataObject {
     LONG refs = 1;
-    HGLOBAL textGlobal = nullptr;   // CF_UNICODETEXT con el texto que se arrastra.
-    HGLOBAL idGlobal = nullptr;     // Formato privado con el id del payload (uint64).
-    ULONG refsCount() { return refs; }
+    std::vector<std::pair<CLIPFORMAT, HGLOBAL>> held;
+
+    HGLOBAL find(CLIPFORMAT format) {
+        for (auto& entry : held) if (entry.first == format) return entry.second;
+        return nullptr;
+    }
 
 public:
-    DataObject(uint64_t payloadId, const char* text) {
-        if (text) {
-            int wchars = MultiByteToWideChar(CP_UTF8, 0, text, -1, nullptr, 0);
-            if (wchars > 0) {
-                textGlobal = GlobalAlloc(GMEM_MOVEABLE, static_cast<SIZE_T>(wchars) * sizeof(WCHAR));
-                if (textGlobal) {
-                    auto dst = static_cast<WCHAR*>(GlobalLock(textGlobal));
-                    if (dst) {
-                        MultiByteToWideChar(CP_UTF8, 0, text, -1, dst, wchars);
-                        GlobalUnlock(textGlobal);
-                    }
-                }
-            }
-        }
-        idGlobal = GlobalAlloc(GMEM_MOVEABLE, sizeof(uint64_t));
-        if (idGlobal) {
-            auto dst = static_cast<uint64_t*>(GlobalLock(idGlobal));
-            if (dst) {
-                *dst = payloadId;
-                GlobalUnlock(idGlobal);
-            }
+    DataObject(uint64_t payloadId, const AtkDragFormat* formats, int32_t count) {
+        if (HGLOBAL id = globalWith(&payloadId, sizeof(payloadId))) held.push_back({ static_cast<CLIPFORMAT>(privateFormat()), id });
+        for (int32_t i = 0; formats && i < count; i++) {
+            auto format = static_cast<CLIPFORMAT>(formats[i].format);
+            if (find(format)) continue;
+            if (HGLOBAL global = globalWith(formats[i].bytes, static_cast<SIZE_T>(formats[i].size))) held.push_back({ format, global });
         }
     }
 
     virtual ~DataObject() {
-        if (textGlobal) GlobalFree(textGlobal);
-        if (idGlobal) GlobalFree(idGlobal);
+        for (auto& entry : held) GlobalFree(entry.second);
     }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
@@ -76,48 +118,37 @@ public:
 
     HRESULT STDMETHODCALLTYPE GetData(FORMATETC* format, STGMEDIUM* medium) override {
         if (!format || !medium) return E_POINTER;
+        if (!(format->tymed & TYMED_HGLOBAL) || format->dwAspect != DVASPECT_CONTENT) return DV_E_FORMATETC;
+        HGLOBAL global = find(format->cfFormat);
+        if (!global) return DV_E_FORMATETC;
         medium->pUnkForRelease = nullptr;
-        if (format->cfFormat == CF_UNICODETEXT && (format->tymed & TYMED_HGLOBAL) && textGlobal) {
-            medium->tymed = TYMED_HGLOBAL;
-            medium->hGlobal = GlobalDup(textGlobal);
-            return medium->hGlobal ? S_OK : STG_E_MEDIUMFULL;
-        }
-        if (format->cfFormat == privateFormat() && (format->tymed & TYMED_HGLOBAL) && idGlobal) {
-            medium->tymed = TYMED_HGLOBAL;
-            medium->hGlobal = GlobalDup(idGlobal);
-            return medium->hGlobal ? S_OK : STG_E_MEDIUMFULL;
-        }
-        return DV_E_FORMATETC;
+        medium->tymed = TYMED_HGLOBAL;
+        medium->hGlobal = globalDup(global);
+        return medium->hGlobal ? S_OK : STG_E_MEDIUMFULL;
     }
     HRESULT STDMETHODCALLTYPE GetDataHere(FORMATETC*, STGMEDIUM*) override { return E_NOTIMPL; }
     HRESULT STDMETHODCALLTYPE QueryGetData(FORMATETC* format) override {
         if (!format) return E_POINTER;
-        if (format->cfFormat == CF_UNICODETEXT && textGlobal) return S_OK;
-        if (format->cfFormat == privateFormat() && idGlobal) return S_OK;
-        return DV_E_FORMATETC;
+        if (!(format->tymed & TYMED_HGLOBAL)) return DV_E_TYMED;
+        return find(format->cfFormat) ? S_OK : DV_E_FORMATETC;
     }
     HRESULT STDMETHODCALLTYPE GetCanonicalFormatEtc(FORMATETC* in, FORMATETC* out) override {
         if (!out) return E_POINTER;
         *out = *in; out->ptd = nullptr; return DATA_S_SAMEFORMATETC;
     }
     HRESULT STDMETHODCALLTYPE SetData(FORMATETC*, STGMEDIUM*, BOOL) override { return E_NOTIMPL; }
-    HRESULT STDMETHODCALLTYPE EnumFormatEtc(DWORD, IEnumFORMATETC**) override { return E_NOTIMPL; }
+    HRESULT STDMETHODCALLTYPE EnumFormatEtc(DWORD direction, IEnumFORMATETC** out) override {
+        if (!out) return E_POINTER;
+        *out = nullptr;
+        if (direction != DATADIR_GET) return E_NOTIMPL;
+        std::vector<FORMATETC> formats;
+        for (auto& entry : held) formats.push_back({ entry.first, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL });
+        *out = new FormatList(formats, 0);
+        return S_OK;
+    }
     HRESULT STDMETHODCALLTYPE DAdvise(FORMATETC*, DWORD, IAdviseSink*, DWORD*) override { return OLE_E_ADVISENOTSUPPORTED; }
     HRESULT STDMETHODCALLTYPE DUnadvise(DWORD) override { return OLE_E_ADVISENOTSUPPORTED; }
     HRESULT STDMETHODCALLTYPE EnumDAdvise(IEnumSTATDATA**) override { return OLE_E_ADVISENOTSUPPORTED; }
-
-private:
-    static HGLOBAL GlobalDup(HGLOBAL source) {
-        SIZE_T size = GlobalSize(source);
-        HGLOBAL copy = GlobalAlloc(GMEM_MOVEABLE, size);
-        if (!copy) return nullptr;
-        auto src = GlobalLock(source);
-        auto dst = GlobalLock(copy);
-        if (src && dst) memcpy(dst, src, size);
-        if (src) GlobalUnlock(source);
-        if (dst) GlobalUnlock(copy);
-        return copy;
-    }
 };
 
 // ── IDropSource ─────────────────────────────────────────────────────────────
@@ -271,13 +302,22 @@ void atkwin_drop_unregister(void* hwnd) {
     RevokeDragDrop(static_cast<HWND>(hwnd));
 }
 
-int32_t atkwin_drag_begin(void* hwnd, uint64_t payloadId, const char* text) {
+void* atkwin_drag_data(uint64_t payloadId, const AtkDragFormat* formats, int32_t count) {
+    return static_cast<IDataObject*>(new DataObject(payloadId, formats, count));
+}
+
+void atkwin_release(void* object) {
+    if (object) static_cast<IUnknown*>(object)->Release();
+}
+
+int32_t atkwin_drag_begin(void* hwnd, uint64_t payloadId, const AtkDragFormat* formats, int32_t count, int32_t effects) {
     atkwin_ole_init();
     ReleaseCapture();
-    auto data = new DataObject(payloadId, text);
+    auto data = new DataObject(payloadId, formats, count);
     auto source = new DropSource();
     DWORD effect = DROPEFFECT_NONE;
-    HRESULT hr = DoDragDrop(data, source, DROPEFFECT_COPY | DROPEFFECT_MOVE, &effect);
+    DWORD allowed = effects ? static_cast<DWORD>(effects) : DROPEFFECT_COPY;
+    HRESULT hr = DoDragDrop(data, source, allowed, &effect);
     data->Release();
     source->Release();
     if (hr == DRAGDROP_S_DROP) return static_cast<int32_t>(effect);
