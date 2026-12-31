@@ -133,12 +133,47 @@ open class NSView: NSResponder {
         return nil
     }
 
-    /// Declares the pasteboard types accepted as drops.
+    /// Declares the pasteboard types this view takes as drops (`AppKit.NSView.registerForDraggedTypes(_:)`).
     ///
-    /// - Note: Pending in AtomicKit: Requires view drop registration.
+    /// - Note: Pending in AtomicKit: on Windows a drag goes to the view under it that registered types, whatever it
+    ///   carries; the types are not matched with what is dragged yet.
     open func registerForDraggedTypes(_ newTypes: [NSPasteboard.PasteboardType]) {
-        AtomicKitPending.note("NSView.registerForDraggedTypes(_:)")
+        for type in newTypes where !registeredDraggedTypes.contains(type) { registeredDraggedTypes.append(type) }
+        draggedTypesDidChange()
     }
+
+    /// Takes away the types this view takes as drops (`AppKit.NSView.unregisterDraggedTypes()`).
+    open func unregisterDraggedTypes() {
+        guard !registeredDraggedTypes.isEmpty else { return }
+        registeredDraggedTypes = []
+        draggedTypesDidChange()
+    }
+
+    private func draggedTypesDidChange() {
+        #if os(Windows)
+        if let window { NSWindow.platform?.draggedTypesDidChange(in: window) }
+        #endif
+    }
+
+    // MARK: NSDraggingDestination
+
+    /// A drag came over the view: returns what would be done with it (`AppKit.NSDraggingDestination`).
+    open func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { [] }
+
+    /// A drag moves over the view: returns what would be done with it.
+    open func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingEntered(sender) }
+
+    /// The drag left the view, or ended elsewhere.
+    open func draggingExited(_ sender: (any NSDraggingInfo)?) {}
+
+    /// The drag is let go over the view: returns whether it goes on to `performDragOperation(_:)`.
+    open func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool { true }
+
+    /// Takes what is dropped: returns whether it was taken.
+    open func performDragOperation(_ sender: any NSDraggingInfo) -> Bool { false }
+
+    /// The drop is over.
+    open func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {}
 
     /// Scrolls so the point aligns with the visible origin.
     ///
@@ -150,6 +185,8 @@ open class NSView: NSResponder {
 
     #if !canImport(AppKit)
     var attachedGestureRecognizers: [NSGestureRecognizer] = []
+    /// The pasteboard types the view takes as drops (`AppKit.NSView.registeredDraggedTypes`).
+    public internal(set) var registeredDraggedTypes: [NSPasteboard.PasteboardType] = []
     #endif
 
     public typealias ToolTipTag = Int
@@ -267,7 +304,7 @@ open class NSView: NSResponder {
     /// The frame of the view where the window draws it: inside the frame of its superview or, when it has none, its
     /// own, as the content view of a window and an item of its toolbar have their frames in the coordinates of the
     /// window.
-    var frameInWindow: NSRect {
+    package var frameInWindow: NSRect {
         guard let superview else { return frame }
         return NSRect(x: superview.frameInWindow.minX + frame.minX, y: superview.frameInWindow.minY + frame.minY,
                       width: frame.width, height: frame.height)

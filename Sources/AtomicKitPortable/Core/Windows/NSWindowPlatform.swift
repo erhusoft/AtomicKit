@@ -30,6 +30,10 @@ package protocol NSWindowPlatform {
     func removeChildWindow(_ child: NSWindow, from parent: NSWindow)
     /// The screen the window is on.
     func screen(of window: NSWindow) -> NSScreen?
+    /// A view of the window took or gave up drop types.
+    func draggedTypesDidChange(in window: NSWindow)
+    /// Runs a drag that began in a view of the window.
+    func beginDraggingSession(_ session: NSDraggingSession, in window: NSWindow)
     /// The look changed: the toolbar takes it.
     func toolbarAppearanceDidChange(in window: NSWindow)
     /// The window closes: its sheets and popovers let go of it.

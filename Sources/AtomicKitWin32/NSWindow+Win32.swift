@@ -842,7 +842,10 @@ extension NSWindow {
 
     package func createNativeWindow() {
         // The window of the system and the backend that speaks to it come together, so there is one when there is the other.
-        defer { if hwnd != nil, backend == nil { backend = Win32WindowBackend(window: self) } }
+        defer {
+            if hwnd != nil, backend == nil { backend = Win32WindowBackend(window: self) }
+            updateDropTarget()
+        }
         let className = "SAGCustomChromeWindowHostClass"
         let hInstance = GetModuleHandleW(nil)
         NSWindow.registerWindowClassIfNeeded(hInstance: hInstance)

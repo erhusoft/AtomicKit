@@ -7,11 +7,11 @@ import CAtomicKitWin
 // Las ventanas registran un handler por su hwnd; los callbacks del shim llegan
 // en el hilo principal (el del loop STA de OLE) y se reparten por hwnd.
 
-@MainActor public final class WindowsDnDRouter {
-    public static let shared = WindowsDnDRouter()
+@MainActor package final class WindowsDnDRouter {
+    package static let shared = WindowsDnDRouter()
 
-    public struct Handler {
-        public init(enter: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 },
+    package struct Handler {
+        package init(enter: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 },
                     over: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 },
                     leave: @escaping () -> Void = {},
                     drop: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Void = { _, _, _, _ in }) {
@@ -22,17 +22,17 @@ import CAtomicKitWin
         }
 
         /// The drag entered the window: returns the allowed effect (1 = copy).
-        var enter: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 }
+        package var enter: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 }
         /// It moves over the window: returns the allowed effect.
-        var over: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 }
+        package var over: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 }
         /// It left the window.
-        var leave: () -> Void = {}
+        package var leave: () -> Void = {}
         /// It was dropped on the window, with the id of the payload of this app (0 when it comes from another one)
         /// and the text it carries.
-        var drop: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Void = { _, _, _, _ in }
+        package var drop: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Void = { _, _, _, _ in }
     }
 
-    public private(set) var routes: [UInt: Handler] = [:]
+    package private(set) var routes: [UInt: Handler] = [:]
 
     private static let cEnter: @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, UInt64, UnsafePointer<CChar>?) -> Int32 = { hwnd, x, y, id, text in
         nonisolated(unsafe) let key = UInt(bitPattern: hwnd)
@@ -55,21 +55,21 @@ import CAtomicKitWin
     }
 
     /// Registers the window as a drop target of OLE, with the handler of its views.
-    public func register(hwnd: UInt, handler: Handler) {
+    package func register(hwnd: UInt, handler: Handler) {
         routes[hwnd] = handler
         var callbacks = AtkDndCallbacks(
             dragEnter: Self.cEnter, dragOver: Self.cOver, dragLeave: Self.cLeave, dropped: Self.cDrop)
         atkwin_drop_register(UnsafeMutableRawPointer(bitPattern: hwnd), &callbacks)
     }
 
-    public func unregister(hwnd: UInt) {
+    package func unregister(hwnd: UInt) {
         routes[hwnd] = nil
         atkwin_drop_unregister(UnsafeMutableRawPointer(bitPattern: hwnd))
     }
 
     /// Starts a drag of OLE from the window: it carries the id of the payload of this app, and the text of what is
     /// dragged for the apps of outside. It runs its own loop and returns the effect with which it ended.
-    public func beginDrag(hwnd: UInt, payloadId: UInt64, text: String?) -> Int32 {
+    package func beginDrag(hwnd: UInt, payloadId: UInt64, text: String?) -> Int32 {
         nonisolated(unsafe) let (pointer, payload, carried) = (UnsafeMutableRawPointer(bitPattern: hwnd), payloadId, text)
         if let carried {
             return carried.withCString { atkwin_drag_begin(pointer, payload, $0) }
