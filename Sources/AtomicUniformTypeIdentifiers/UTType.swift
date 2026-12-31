@@ -268,6 +268,17 @@ extension URL {
     public func appendingPathComponent(_ partialName: String, conformingTo contentType: UTType) -> URL {
         appendingPathComponent(partialName).appendingPathExtension(for: contentType)
     }
+
+    /// Adds the extension of `contentType`, if the type has one (`URL.appendPathExtension(for:)`).
+    public mutating func appendPathExtension(for contentType: UTType) {
+        self = appendingPathExtension(for: contentType)
+    }
+
+    /// Adds `partialName`, and the extension of `contentType` if the name has none
+    /// (`URL.appendPathComponent(_:conformingTo:)`).
+    public mutating func appendPathComponent(_ partialName: String, conformingTo contentType: UTType) {
+        self = appendingPathComponent(partialName, conformingTo: contentType)
+    }
 }
 
 // MARK: - Declarations

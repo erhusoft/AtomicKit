@@ -68,5 +68,11 @@ import AtomicUniformTypeIdentifiers
         #expect(folder.appendingPathComponent("notes", conformingTo: .plainText).lastPathComponent == "notes.txt")
         #expect(folder.appendingPathComponent("notes.txt", conformingTo: .plainText).lastPathComponent == "notes.txt")
         #expect(folder.appendingPathComponent("photo").appendingPathExtension(for: .png).lastPathComponent == "photo.png")
+        var url = folder
+        url.appendPathComponent("notes", conformingTo: .plainText)
+        #expect(url.lastPathComponent == "notes.txt")
+        url = folder.appendingPathComponent("photo")
+        url.appendPathExtension(for: .png)
+        #expect(url.lastPathComponent == "photo.png")
     }
 }

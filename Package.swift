@@ -48,6 +48,8 @@ let package = Package(
         .library(name: "AtomicUniformTypeIdentifiers", targets: ["AtomicUniformTypeIdentifiers"]),
         // CoreTransferable en macOS; en Windows, `Transferable` propio con la misma API.
         .library(name: "AtomicCoreTransferable", targets: ["AtomicCoreTransferable"]),
+        // Lo que a la Foundation de Windows le falta de la de Mac, con los nombres de Apple; en macOS no trae nada.
+        .library(name: "AtomicFoundationAdditions", targets: ["AtomicFoundationAdditions"]),
     ] + windowsProducts,
     dependencies: [
         .package(path: "../AtomicGraphics"),
@@ -57,6 +59,7 @@ let package = Package(
     ],
     targets: windowsTargets + [
         .target(name: "AtomicUniformTypeIdentifiers"),
+        .target(name: "AtomicFoundationAdditions"),
         .target(
             name: "AtomicCoreTransferable",
             dependencies: [
@@ -91,7 +94,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AtomicKitTests",
-            dependencies: ["AtomicKit", "AtomicKitPortable", "AtomicUniformTypeIdentifiers", "AtomicCoreTransferable"],
+            dependencies: ["AtomicKit", "AtomicKitPortable", "AtomicUniformTypeIdentifiers", "AtomicCoreTransferable", "AtomicFoundationAdditions"],
             swiftSettings: [
                 .define("STANDALONE")
             ]
