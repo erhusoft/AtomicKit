@@ -225,6 +225,8 @@ public struct FileRepresentation<Item: Transferable>: TransferRepresentation, _T
 
     func _entries() -> [Any] {
         var entry = _TransferEntry<Item>(contentType: contentType)
+        entry.exportsFile = exporting != nil
+        entry.importsFile = importing != nil
         if let exporting {
             entry.exporting = { item in
                 let sent = try await exporting(item)
@@ -338,6 +340,8 @@ where Item: Transferable, ProxyRepresentation: Transferable {
         return _transferEntries(of: ProxyRepresentation.self).map { proxied -> Any in
             var entry = _TransferEntry<Item>(contentType: proxied.contentType)
             entry.visibility = proxied.visibility
+            entry.exportsFile = proxied.exportsFile
+            entry.importsFile = proxied.importsFile
             if let exporting, let export = proxied.exporting {
                 entry.exporting = { item in try await export(try await exporting(item)) }
                 if let condition = proxied.condition {
@@ -592,6 +596,9 @@ struct _TransferEntry<Item: Transferable>: Sendable {
     var importing: (@Sendable (_TransferContent) async throws -> Item)?
     var condition: (@Sendable (Item) -> Bool)?
     var suggestedName: (@Sendable (Item) -> String?)?
+    /// Whether what is exported is a file, and whether what is imported is taken from one.
+    var exportsFile = false
+    var importsFile = false
 
     init(contentType: UTType) { self.contentType = contentType }
 
