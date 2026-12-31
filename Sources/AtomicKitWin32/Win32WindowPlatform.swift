@@ -54,5 +54,20 @@ package final class Win32WindowPlatform: NSWindowPlatform {
     package func behindWindowMaterialsDidChange(in window: NSWindow) {
         window.setSidebarBackdropWidth(window.behindWindowStripWidth)
     }
+    package func attachedSheet(of window: NSWindow) -> NSWindow? { window.shownSheet }
+    package func sheetParent(of window: NSWindow) -> NSWindow? { window.sheetOwner }
+    package func isMiniaturized(_ window: NSWindow) -> Bool { window.isIconic }
+    package func isMainWindow(_ window: NSWindow) -> Bool { window.standsForApp }
+    package func setFrame(of window: NSWindow, to frame: AtomicKitPortable.NSRect, display: Bool) {
+        window.placeFrame(frame, display: display)
+    }
+    package func presentSheet(_ sheet: NSWindow, over window: NSWindow, isAlert: Bool, animates: Bool, onCancel: (() -> Void)?,
+                              completionHandler: ((NSApplication.ModalResponse) -> Void)?) {
+        window.showSheet(sheet, isAlert: isAlert, animates: animates, onCancel: onCancel, completionHandler: completionHandler)
+    }
+    package func dismissSheet(_ sheet: NSWindow, from window: NSWindow, returnCode: NSApplication.ModalResponse) {
+        window.hideSheet(sheet, returnCode: returnCode)
+    }
+    package func resizeSheet(_ sheet: NSWindow, to size: AtomicKitPortable.NSSize) { sheet.resizeAsSheet(to: size) }
 }
 #endif

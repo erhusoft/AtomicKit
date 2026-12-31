@@ -14,34 +14,21 @@ import AtomicGraphics
 }
 
 extension NSWindow {
-    /// The sheet shown over this window, if there is one.
-    public var attachedSheet: NSWindow? { WindowsSheets.sheets[ObjectIdentifier(self)] }
+    /// The sheet shown over this window, if there is one (`attachedSheet`).
+    var shownSheet: NSWindow? { WindowsSheets.sheets[ObjectIdentifier(self)] }
 
-    /// The window this one is a sheet of.
-    public var sheetParent: NSWindow? { WindowsSheets.parents[ObjectIdentifier(self)] }
+    /// The window this one is a sheet of (`sheetParent`).
+    var sheetOwner: NSWindow? { WindowsSheets.parents[ObjectIdentifier(self)] }
 
     /// Whether the window is a sheet: it has no title bar, as the sheets of the Mac.
     var isSheetWindow: Bool { styleMask.contains(.docModalWindow) }
-
-    /// Makes the window that shows a sheet or an alert over another window: able to take the keyboard, with no title
-    /// bar, as the sheets of the Mac.
-    public class func modalSheetWindow(contentRect: AtomicKitPortable.NSRect, isAlert: Bool) -> NSWindow {
-        let window = NSWindow(contentRect: contentRect, styleMask: [.titled, .docModalWindow], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        return window
-    }
-
-    /// Gives the window the look of the dark or the light scheme of the system.
-    public func setWindowAppearance(isDark: Bool) {
-        appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
-    }
 
     /// Shows `sheet` over this window: it hangs from the top of the content of this window, which takes no input while
     /// it is there, and goes with it when it moves. An alert is centered over it, with a fade and a scale when it
     /// animates, and does not go with Escape or a click outside, for this window takes no input. If a sheet is still
     /// over the window, it goes away at once.
-    public func presentSheet(_ sheet: NSWindow, isAlert: Bool = false, animates: Bool = true, onCancel: (() -> Void)? = nil,
-                             completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
+    func showSheet(_ sheet: NSWindow, isAlert: Bool = false, animates: Bool = true, onCancel: (() -> Void)? = nil,
+                   completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
         if let current = attachedSheet { dismissSheetImmediately(current) }
         guard let hwnd, let sheetHwnd = sheet.hwnd else { return }
         WindowsSheets.sheets[ObjectIdentifier(self)] = sheet
@@ -87,7 +74,7 @@ extension NSWindow {
 
     /// Takes `sheet` off this window, which takes input again, and tells whoever began it. It fades away while it goes,
     /// and the alert scales down around its middle.
-    public func dismissSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse = .cancel) {
+    func hideSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse = .cancel) {
         guard attachedSheet === sheet else { return }
         WindowsSheets.sheets[ObjectIdentifier(self)] = nil
         WindowsSheets.parents[ObjectIdentifier(sheet)] = nil
@@ -114,21 +101,11 @@ extension NSWindow {
     }
 
     /// Puts the sheet or the alert at `size`, in the middle of the window it is over.
-    public func resizeAttachedSheet(to size: AtomicKitPortable.NSSize) {
+    func resizeAsSheet(to size: AtomicKitPortable.NSSize) {
         let old = screenFrame
         guard old.size != size else { return }
         // The window it is over puts it in its middle.
         setFrame(NSRect(origin: old.origin, size: size), display: true)
-    }
-
-    /// Shows `sheet` hanging from the top of the content of this window, as `presentSheet` does without an alert.
-    public func beginSheet(_ sheet: NSWindow, completionHandler handler: ((NSApplication.ModalResponse) -> Void)? = nil) {
-        presentSheet(sheet, isAlert: false, animates: false, completionHandler: handler)
-    }
-
-    /// Takes `sheet` off this window, as `dismissSheet` does without an animation.
-    public func endSheet(_ sheet: NSWindow, returnCode: NSApplication.ModalResponse = .cancel) {
-        dismissSheet(sheet, returnCode: returnCode)
     }
 
     /// Puts the sheet in the middle of the window, as the Mac does.
@@ -151,7 +128,7 @@ extension NSWindow {
     }
 
     /// Changes the frame of the window: its origin is that of the screen, with y going down as in Windows.
-    public func setFrame(_ frame: AtomicKitPortable.NSRect, display flag: Bool) {
+    func placeFrame(_ frame: AtomicKitPortable.NSRect, display flag: Bool) {
         guard let hwnd else {
             self.frame = frame
             return
@@ -198,7 +175,7 @@ extension NSWindow {
 
     /// Brings the window in: from `fadeFrom` transparency and `offsetY` points above its final place to full opacity,
     /// easing out without resizing the HWND (avoiding D2D reflow during the transition).
-    public func animateIn(fadeFrom: AtomicGraphics.CGFloat = 0, scaleFrom: AtomicGraphics.CGFloat = 1, offsetY: AtomicGraphics.CGFloat = 0,
+    func animateIn(fadeFrom: AtomicGraphics.CGFloat = 0, scaleFrom: AtomicGraphics.CGFloat = 1, offsetY: AtomicGraphics.CGFloat = 0,
                           duration: TimeInterval = 0.17) {
         guard let hwnd, isVisible else { return }
         let final = screenFrame
@@ -221,7 +198,7 @@ extension NSWindow {
     }
 
     /// Takes the window out: fades it away (and optionally slides up `offsetY` points) easing in; hides it when done.
-    public func animateOut(scaleTo: AtomicGraphics.CGFloat = 1, offsetY: AtomicGraphics.CGFloat = 0, duration: TimeInterval = 0.15,
+    func animateOut(scaleTo: AtomicGraphics.CGFloat = 1, offsetY: AtomicGraphics.CGFloat = 0, duration: TimeInterval = 0.15,
                            done: @escaping () -> Void = {}) {
         guard let hwnd, isVisible else {
             done()

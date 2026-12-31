@@ -10,7 +10,8 @@ import WinSDK
 
 extension NSWindow {
 
-    public var isMiniaturized: Bool { hwnd.map { IsIconic($0) } ?? false }
+    /// Whether Windows shows the window minimized (`isMiniaturized`).
+    var isIconic: Bool { hwnd.map { IsIconic($0) } ?? false }
 
     private var terminationState: WindowTerminationState {
         let auxiliary = self is NSPanel || isPopoverWindow || isNonActivatingPanel
@@ -76,7 +77,7 @@ extension NSWindow {
     #if os(Windows)
     /// Whether this is the window that stands for the app, as the main window of AppKit is
     /// (`AppKit.NSWindow.isMainWindow`): not a popover, a panel or a sheet.
-    public var isMainWindow: Bool {
+    var standsForApp: Bool {
         guard !isPopoverWindow, !isNonActivatingPanel, sheetParent == nil else { return false }
         if let key = NSApp.keyWindow { return key === self }
         return NSApp.windows.first === self

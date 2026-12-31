@@ -54,6 +54,21 @@ package protocol NSWindowPlatform {
     func mouseLocation(in window: NSWindow) -> NSPoint
     /// A visual effect view that shows what is behind the window came, went, moved or changed its size.
     func behindWindowMaterialsDidChange(in window: NSWindow)
+    /// The sheet shown over the window, and the window it is a sheet of.
+    func attachedSheet(of window: NSWindow) -> NSWindow?
+    func sheetParent(of window: NSWindow) -> NSWindow?
+    /// Whether the window is minimized, and whether it stands for the app.
+    func isMiniaturized(_ window: NSWindow) -> Bool
+    func isMainWindow(_ window: NSWindow) -> Bool
+    /// Moves and sizes the window on the screen.
+    func setFrame(of window: NSWindow, to frame: NSRect, display: Bool)
+    /// Shows `sheet` over `window`, as a sheet or a centered alert.
+    func presentSheet(_ sheet: NSWindow, over window: NSWindow, isAlert: Bool, animates: Bool, onCancel: (() -> Void)?,
+                      completionHandler: ((NSApplication.ModalResponse) -> Void)?)
+    /// Takes `sheet` off `window`.
+    func dismissSheet(_ sheet: NSWindow, from window: NSWindow, returnCode: NSApplication.ModalResponse)
+    /// Puts the sheet at `size`, in the middle of the window it is over.
+    func resizeSheet(_ sheet: NSWindow, to size: NSSize)
 }
 
 extension NSWindow {
