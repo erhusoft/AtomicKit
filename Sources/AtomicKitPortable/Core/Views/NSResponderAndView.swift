@@ -61,6 +61,10 @@ open class NSResponder {
 
     public init() {}
 
+    /// The undo manager of the responder: that of the next one up the chain, as far as the window
+    /// (`AppKit.NSResponder.undoManager`).
+    open var undoManager: UndoManager? { nextResponder?.undoManager }
+
     open func mouseDown(with event: NSEvent) {
         nextResponder?.mouseDown(with: event)
     }

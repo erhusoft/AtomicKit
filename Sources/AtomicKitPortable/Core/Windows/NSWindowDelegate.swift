@@ -18,6 +18,8 @@ public protocol NSWindowDelegate: AnyObject {
     func windowDidResize(_ notification: Notification)
     /// Called after the window moves on screen.
     func windowDidMove(_ notification: Notification)
+    /// The undo manager the window gives its views: `nil` lets the window use its own.
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager?
 }
 
 extension NSWindowDelegate {
@@ -28,25 +30,42 @@ extension NSWindowDelegate {
     public func windowDidResignKey(_ notification: Notification) {}
     public func windowDidResize(_ notification: Notification) {}
     public func windowDidMove(_ notification: Notification) {}
+    public func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { nil }
 }
 
 // MARK: - NSWindowController
 
 /// Un controlador que posee una ventana y vive con ella (`AppKit.NSWindowController`).
 ///
-/// - Note: Pending in AtomicKit: guarda la ventana que le dan, pero no carga ventanas de
-///   archivos de interfaz ni participa en la cadena de respondedores todavía.
+/// - Note: Pending in AtomicKit: no carga ventanas de archivos de interfaz, no participa en la cadena de
+///   respondedores y `shouldCascadeWindows` no escalona las ventanas todavía.
 open class NSWindowController: NSResponder {
     /// La ventana que el controlador posee (`AppKit.NSWindowController.window`).
     open var window: NSWindow? {
-        didSet { AtomicKitPending.note("NSWindowController.window") }
+        didSet {
+            if oldValue?.windowController === self { oldValue?.windowController = nil }
+            window?.windowController = self
+        }
     }
+
+    /// El documento de la ventana, si tiene uno (`AppKit.NSWindowController.document`).
+    open weak var document: AnyObject?
+
+    /// Si cada ventana nueva se pone un poco más abajo que la anterior
+    /// (`AppKit.NSWindowController.shouldCascadeWindows`).
+    open var shouldCascadeWindows = true
 
     /// Crea el controlador sobre una ventana que ya existe
     /// (`AppKit.NSWindowController.init(window:)`).
     public init(window: NSWindow?) {
         self.window = window
         super.init()
+        window?.windowController = self
+    }
+
+    /// Muestra la ventana delante, con el teclado (`AppKit.NSWindowController.showWindow(_:)`).
+    open func showWindow(_ sender: Any?) {
+        window?.makeKeyAndOrderFront(nil)
     }
 
     /// Crea el controlador sin ventana; la tomará de un archivo de interfaz

@@ -62,6 +62,24 @@ open class NSWindow: NSResponder {
 
     // Pending AppKit members: storage so that what an app writes can be read back.
     package weak var pendingDelegate: (any NSWindowDelegate)?
+    /// The undo manager of the window, made the first time it is asked for.
+    private var ownUndoManager: UndoManager?
+    #if !canImport(AppKit)
+    /// The controller that owns the window (`AppKit.NSWindow.windowController`).
+    open weak var windowController: NSWindowController?
+    #endif
+
+    /// The undo manager of the window: that of its delegate or, when it gives none, its own
+    /// (`AppKit.NSWindow.undoManager`).
+    open override var undoManager: UndoManager? {
+        #if !canImport(AppKit)
+        if let given = pendingDelegate?.windowWillReturnUndoManager(self) { return given }
+        // A window of a document undoes what is done to the document.
+        if let document = windowController?.document as? NSDocument { return document.undoManager }
+        #endif
+        if ownUndoManager == nil { ownUndoManager = UndoManager() }
+        return ownUndoManager
+    }
     var pendingLevel: Level = .normal
     var pendingHidesOnDeactivate = true
     #if !canImport(AppKit)
@@ -682,6 +700,10 @@ open class NSWindow: NSResponder {
         let closing = Notification(name: NSWindow.willCloseNotification, object: self)
         pendingDelegate?.windowWillClose(closing)
         NotificationCenter.default.post(closing)
+        // The document of the window closes with its last window, as in AppKit.
+        if let controller = windowController, let document = controller.document as? NSDocument {
+            document.windowControllerDidClose(controller)
+        }
         #endif
         self.orderOut(nil)
         if let backend {

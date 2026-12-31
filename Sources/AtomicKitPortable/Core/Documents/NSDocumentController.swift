@@ -1,73 +1,146 @@
 #if !canImport(AppKit)
 import Foundation
 
-/// La puerta de la app a sus documentos: abrir, guardar y gestionarlos
-/// (`AppKit.NSDocumentController`).
+/// La puerta de la app a sus documentos: abrir, crear y gestionarlos (`AppKit.NSDocumentController`).
 ///
-/// - Note: Pending in AtomicKit: el tipo existe con su instancias compartida; abrir
-///   documentos no lee contenidos todavía.
+/// Como en AppKit, el primer controlador que se crea es el de la app; una subclase dice qué clase de documento
+/// tiene cada tipo con `documentClass(forType:)`, su tipo de archivo nuevo con `defaultType` y el tipo de un archivo
+/// con `typeForContents(of:)`.
+///
+/// - Note: Pending in AtomicKit: no hay panel para abrir (`openDocument(_:)`), ni menú de recientes, y los tipos no
+///   se leen de la información de la app.
 @MainActor
 open class NSDocumentController {
-    private var pendingDocuments: [NSDocument] = []
-    /// El controlador de documentos compartido de la app
-    /// (`AppKit.NSDocumentController.shared`).
-    ///
-    /// - Note: Pending in AtomicKit: crea un controlador propio de la app; no comparte
-    ///   estado con el sistema todavía.
+    private static var sharedInstance: NSDocumentController?
+    private var openDocuments: [NSDocument] = []
+
+    /// El controlador de documentos de la app: el primero que se creó (`AppKit.NSDocumentController.shared`).
     public static var shared: NSDocumentController {
-        AtomicKitPending.note("NSDocumentController.shared")
-        return NSDocumentController()
+        sharedInstance ?? NSDocumentController()
     }
 
-    /// Abre el archivo dado como documento y avisa en `completionHandler` con el
-    /// documento, si ya estaba abierto y un error si hubo
+    /// Crea el controlador; el primero es el de la app (`AppKit.NSDocumentController.init()`).
+    public init() {
+        if Self.sharedInstance == nil { Self.sharedInstance = self }
+    }
+
+    // MARK: Tipos
+
+    /// Los nombres de las clases de documento de la app (`AppKit.NSDocumentController.documentClassNames`).
+    open var documentClassNames: [String] { [] }
+
+    /// El tipo de los documentos nuevos (`AppKit.NSDocumentController.defaultType`).
+    open var defaultType: String? { nil }
+
+    /// La clase de documento de un tipo (`AppKit.NSDocumentController.documentClass(forType:)`).
+    open func documentClass(forType typeName: String) -> AnyClass? { nil }
+
+    /// El tipo del contenido de un archivo (`AppKit.NSDocumentController.typeForContents(of:)`).
+    open func typeForContents(of url: URL) throws -> String {
+        throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: url])
+    }
+
+    /// El nombre de un tipo para la gente (`AppKit.NSDocumentController.displayName(forType:)`).
+    open func displayName(forType typeName: String) -> String? { typeName }
+
+    // MARK: Documentos
+
+    /// Los documentos abiertos (`AppKit.NSDocumentController.documents`).
+    open var documents: [NSDocument] { openDocuments }
+
+    /// Registra un documento (`AppKit.NSDocumentController.addDocument(_:)`).
+    open func addDocument(_ document: NSDocument) {
+        if !openDocuments.contains(where: { $0 === document }) { openDocuments.append(document) }
+    }
+
+    /// Olvida un documento (`AppKit.NSDocumentController.removeDocument(_:)`).
+    open func removeDocument(_ document: NSDocument) {
+        openDocuments.removeAll { $0 === document }
+    }
+
+    /// El documento abierto de un archivo (`AppKit.NSDocumentController.document(for:)`).
+    open func document(for url: URL) -> NSDocument? {
+        openDocuments.first { $0.fileURL?.standardizedFileURL == url.standardizedFileURL }
+    }
+
+    // MARK: Crear y abrir
+
+    /// Crea un documento sin archivo de un tipo (`AppKit.NSDocumentController.makeUntitledDocument(ofType:)`).
+    open func makeUntitledDocument(ofType typeName: String) throws -> NSDocument {
+        guard let documentType = documentClass(forType: typeName) as? NSDocument.Type else {
+            throw CocoaError(.fileReadUnknown)
+        }
+        return try documentType.init(type: typeName)
+    }
+
+    /// Crea un documento con lo que tiene un archivo
+    /// (`AppKit.NSDocumentController.makeDocument(withContentsOf:ofType:)`).
+    open func makeDocument(withContentsOf url: URL, ofType typeName: String) throws -> NSDocument {
+        guard let documentType = documentClass(forType: typeName) as? NSDocument.Type else {
+            throw CocoaError(.fileReadUnknown, userInfo: [NSURLErrorKey: url])
+        }
+        return try documentType.init(contentsOf: url, ofType: typeName)
+    }
+
+    /// Abre un documento nuevo del tipo de la app y, si se pide, lo muestra
+    /// (`AppKit.NSDocumentController.openUntitledDocumentAndDisplay(_:)`).
+    open func openUntitledDocumentAndDisplay(_ displayDocument: Bool) throws -> NSDocument {
+        guard let type = defaultType else { throw CocoaError(.fileReadUnknown) }
+        let document = try makeUntitledDocument(ofType: type)
+        addDocument(document)
+        if displayDocument {
+            document.makeWindowControllers()
+            document.showWindows()
+        }
+        return document
+    }
+
+    /// Abre un documento nuevo en una ventana (`AppKit.NSDocumentController.newDocument(_:)`).
+    open func newDocument(_ sender: Any?) {
+        _ = try? openUntitledDocumentAndDisplay(true)
+    }
+
+    /// Abre el documento de un archivo, o trae al frente el que ya estaba abierto, y avisa con el documento, si ya
+    /// estaba abierto y el error, si hubo uno
     /// (`AppKit.NSDocumentController.openDocument(withContentsOf:display:completionHandler:)`).
-    ///
-    /// - Note: Pending in AtomicKit: avisa con `nil` como documento y un error; no lee
-    ///   el archivo todavía.
     open func openDocument(
         withContentsOf url: URL,
         display displayDocument: Bool,
         completionHandler: @escaping (NSDocument?, Bool, (any Error)?) -> Void
     ) {
-        AtomicKitPending.note("NSDocumentController.openDocument(withContentsOf:display:completionHandler:)")
-        completionHandler(nil, false, CocoaError(.featureUnsupported))
-    }
-
-    /// The documents registered with the controller.
-    ///
-    /// - Note: Pending in AtomicKit: Returns the stored documents.
-    open var documents: [NSDocument] {
-        AtomicKitPending.note("NSDocumentController.documents")
-        return pendingDocuments
-    }
-
-    /// Registers a document with the controller.
-    ///
-    /// - Note: Pending in AtomicKit: Stores a reference to the document.
-    open func addDocument(_ document: NSDocument) {
-        AtomicKitPending.note("NSDocumentController.addDocument(_:)")
-        if !pendingDocuments.contains(where: { $0 === document }) {
-            pendingDocuments.append(document)
+        if let existing = document(for: url) {
+            if displayDocument { existing.showWindows() }
+            completionHandler(existing, true, nil)
+            return
+        }
+        do {
+            let document = try makeDocument(withContentsOf: url, ofType: try typeForContents(of: url))
+            addDocument(document)
+            if displayDocument {
+                document.makeWindowControllers()
+                document.showWindows()
+            }
+            completionHandler(document, false, nil)
+        } catch {
+            completionHandler(nil, false, error)
         }
     }
 
-    /// Unregisters a document.
-    ///
-    /// - Note: Pending in AtomicKit: Removes the stored reference.
-    open func removeDocument(_ document: NSDocument) {
-        AtomicKitPending.note("NSDocumentController.removeDocument(_:)")
-        pendingDocuments.removeAll { $0 === document }
+    /// Abre el documento de un archivo: devuelve el documento y si ya estaba abierto
+    /// (`AppKit.NSDocumentController.openDocument(withContentsOf:display:)`).
+    open func openDocument(withContentsOf url: URL, display displayDocument: Bool) async throws -> (NSDocument, Bool) {
+        var result: Result<(NSDocument, Bool), any Error> = .failure(CocoaError(.fileReadUnknown))
+        openDocument(withContentsOf: url, display: displayDocument) { document, wasOpen, error in
+            if let document { result = .success((document, wasOpen)) } else if let error { result = .failure(error) }
+        }
+        return try result.get()
     }
 
-    /// Starts opening a document in response to an action.
+    /// Empieza a abrir un documento que elige la persona.
     ///
     /// - Note: Pending in AtomicKit: Requires the application document picker.
     open func openDocument(_ sender: Any?) {
         AtomicKitPending.note("NSDocumentController.openDocument(_:)")
     }
-
-    /// Crea el controlador (`AppKit.NSDocumentController.init()`).
-    public init() {}
 }
 #endif

@@ -33,32 +33,24 @@ open class NSDocument: NSObject {
 
     private let pendingFileURL = Mutex<URL?>(nil)
 
-    /// The location of the document file.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    /// The location of the document file (`AppKit.NSDocument.fileURL`).
     open nonisolated var fileURL: URL? {
         get {
-            AtomicKitPending.note("NSDocument.fileURL")
             return pendingFileURL.withLock { $0 }
         }
         set {
-            AtomicKitPending.note("NSDocument.fileURL")
             pendingFileURL.withLock { $0 = newValue }
         }
     }
 
     private let pendingFileType = Mutex<String?>(nil)
 
-    /// The file type of the document.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    /// The file type of the document (`AppKit.NSDocument.fileType`).
     open nonisolated var fileType: String? {
         get {
-            AtomicKitPending.note("NSDocument.fileType")
             return pendingFileType.withLock { $0 }
         }
         set {
-            AtomicKitPending.note("NSDocument.fileType")
             pendingFileType.withLock { $0 = newValue }
         }
     }
@@ -79,20 +71,25 @@ open class NSDocument: NSObject {
         }
     }
 
-    private var pendingDisplayName: String!
+    private var givenDisplayName: String?
+    /// The number of an untitled document: 1 is "Untitled", 2 is "Untitled 2".
+    private var untitledNumber: Int?
 
-    /// The name shown to the user.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    /// The name of the document for its windows: the one given, that of its file or, without one,
+    /// "Untitled" with the lowest number no other open document has (`AppKit.NSDocument.displayName`).
     open var displayName: String! {
         get {
-            AtomicKitPending.note("NSDocument.displayName")
-            return pendingDisplayName
+            if let givenDisplayName { return givenDisplayName }
+            if let fileURL { return fileURL.lastPathComponent }
+            let number = untitledNumber ?? {
+                let taken = Set(NSDocumentController.shared.documents.compactMap { $0.untitledNumber })
+                let free = (1...).first { !taken.contains($0) }!
+                untitledNumber = free
+                return free
+            }()
+            return number == 1 ? "Untitled" : "Untitled \(number)"
         }
-        set {
-            AtomicKitPending.note("NSDocument.displayName")
-            pendingDisplayName = newValue
-        }
+        set { givenDisplayName = newValue }
     }
 
     /// Indicates whether documents of this class autosave at their original location.
@@ -127,30 +124,61 @@ open class NSDocument: NSObject {
         return false
     }
 
-    /// The controllers attached to this document.
-    ///
-    /// - Note: Pending in AtomicKit: Returns the stored controllers.
-    open var windowControllers: [NSWindowController] {
-        AtomicKitPending.note("NSDocument.windowControllers")
-        return pendingWindowControllers
-    }
+    /// The controllers attached to this document (`AppKit.NSDocument.windowControllers`).
+    open var windowControllers: [NSWindowController] { pendingWindowControllers }
 
     private var pendingWindowControllers: [NSWindowController] = []
 
-    /// Creates an empty document.
-    ///
-    /// - Note: Pending in AtomicKit: Initializes an empty document configuration.
-    public override init() {
-        AtomicKitPending.note("NSDocument.init()")
+    /// Creates an empty document (`AppKit.NSDocument.init()`).
+    public required override init() {
         super.init()
     }
 
-    /// Attaches a window controller to the document.
-    ///
-    /// - Note: Pending in AtomicKit: Keeps the controller in the window controllers list.
+    /// A new document of a type (`AppKit.NSDocument.init(type:)`).
+    public required convenience init(type typeName: String) throws {
+        self.init()
+        fileType = typeName
+    }
+
+    /// A document read from a file (`AppKit.NSDocument.init(contentsOf:ofType:)`).
+    public required convenience init(contentsOf url: URL, ofType typeName: String) throws {
+        self.init()
+        try read(from: url, ofType: typeName)
+        fileURL = url
+        fileType = typeName
+    }
+
+    /// What undoes and redoes the changes of the document, made the first time it is asked for
+    /// (`AppKit.NSDocument.undoManager`).
+    open var undoManager: UndoManager? {
+        get {
+            if ownUndoManager == nil { ownUndoManager = UndoManager() }
+            return ownUndoManager
+        }
+        set { ownUndoManager = newValue }
+    }
+    private var ownUndoManager: UndoManager?
+    private var isClosing = false
+
+    /// Attaches a window controller to the document, which names its window (`AppKit.NSDocument.addWindowController(_:)`).
     open func addWindowController(_ windowController: NSWindowController) {
-        AtomicKitPending.note("NSDocument.addWindowController(_:)")
+        guard !pendingWindowControllers.contains(where: { $0 === windowController }) else { return }
         pendingWindowControllers.append(windowController)
+        windowController.document = self
+        // The window is called as the document.
+        windowController.window?.title = displayName
+    }
+
+    /// Takes a controller away from the document (`AppKit.NSDocument.removeWindowController(_:)`).
+    open func removeWindowController(_ windowController: NSWindowController) {
+        pendingWindowControllers.removeAll { $0 === windowController }
+        if windowController.document === self { windowController.document = nil }
+    }
+
+    /// A window of the document closed: the document closes with the last one.
+    package func windowControllerDidClose(_ windowController: NSWindowController) {
+        removeWindowController(windowController)
+        if pendingWindowControllers.isEmpty, !isClosing { close() }
     }
 
     /// Creates the controllers used to present the document.
@@ -160,11 +188,9 @@ open class NSDocument: NSObject {
         AtomicKitPending.note("NSDocument.makeWindowControllers()")
     }
 
-    /// Shows the windows associated with the document.
-    ///
-    /// - Note: Pending in AtomicKit: Requires document window management.
+    /// Shows the windows associated with the document (`AppKit.NSDocument.showWindows()`).
     open func showWindows() {
-        AtomicKitPending.note("NSDocument.showWindows()")
+        for controller in pendingWindowControllers { controller.showWindow(self) }
     }
 
     /// Encodes the document in the requested format.
@@ -183,12 +209,13 @@ open class NSDocument: NSObject {
         throw CocoaError(.featureUnsupported)
     }
 
-    /// Loads the document from a file URL.
+    /// Loads the document from a file: reads its bytes and gives them to `read(from:ofType:)` with data
+    /// (`AppKit.NSDocument.read(from:ofType:)`).
     ///
-    /// - Note: Pending in AtomicKit: Throws a feature-unsupported error.
+    /// - Note: Pending in AtomicKit: there is no `read(from: FileWrapper, ofType:)`, since Foundation has no
+    ///   `FileWrapper` on Windows.
     open nonisolated func read(from url: URL, ofType typeName: String) throws {
-        AtomicKitPending.note("NSDocument.read(from:ofType:)")
-        throw CocoaError(.featureUnsupported)
+        try read(from: Data(contentsOf: url), ofType: typeName)
     }
 
     /// Writes the document to a file URL.
@@ -234,11 +261,16 @@ open class NSDocument: NSObject {
         AtomicKitPending.note("NSDocument.presentedItemDidChange()")
     }
 
-    /// Closes the document and its windows.
-    ///
-    /// - Note: Pending in AtomicKit: Requires document lifecycle management.
+    /// Closes the document and its windows, and takes it away from the controller of documents
+    /// (`AppKit.NSDocument.close()`).
     open func close() {
-        AtomicKitPending.note("NSDocument.close()")
+        guard !isClosing else { return }
+        isClosing = true
+        for controller in pendingWindowControllers {
+            removeWindowController(controller)
+            controller.window?.close()
+        }
+        NSDocumentController.shared.removeDocument(self)
     }
 
     /// Handles a request to save the document.
