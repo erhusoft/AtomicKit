@@ -1,9 +1,13 @@
 import Foundation
 import Testing
 import AtomicKit
+#if os(Windows)
+import WinSDK
+@testable import AtomicKitWin32
+#endif
 
 /// The pasteboard answers as AppKit's, as measured on the Mac with `NSPasteboard.withUniqueName()`.
-@Suite struct PasteboardAppKitAPITests {
+@Suite(.serialized) struct PasteboardAppKitAPITests {
     @Test func clearingChangesTheCountAndSettingDoesNot() {
         let board = NSPasteboard.withUniqueName()
         #expect(board.changeCount == 0 && board.types == [] && board.pasteboardItems?.count == 0)
@@ -74,6 +78,31 @@ import AtomicKit
         #expect(other.pasteboardItems?.isEmpty == true)
         #expect(other.setString("again", forType: .string))
         #expect(board.string(forType: .string) == "again")
+    }
+
+    /// What a drag of OLE carries is read the same way, from the `IDataObject` that it brings. The one of the clipboard
+    /// stands for it here.
+    @MainActor @Test func whatADragBringsIsReadFromItsDataObject() throws {
+        let board = NSPasteboard.general
+        board.clearContents()
+        defer { board.clearContents() }
+        let item = NSPasteboardItem()
+        item.setString("dragged", forType: .string)
+        item.setData(Data(repeating: 5, count: 100_000), forType: NSPasteboard.PasteboardType("com.example.big"))
+        #expect(board.writeObjects([item]))
+        let initialized = OleInitialize(nil)
+        defer { if initialized >= 0 { OleUninitialize() } }
+        var object: UnsafeMutablePointer<IDataObject>?
+        let got = OleGetClipboard(&object)
+        #expect(got >= 0, "OleInitialize \(String(UInt32(bitPattern: initialized), radix: 16)), OleGetClipboard \(String(UInt32(bitPattern: got), radix: 16))")
+        let data = try #require(object)
+        defer { _ = data.pointee.lpVtbl.pointee.Release(data) }
+        let dragged = WindowsDnDRouter.Dragged(object: UnsafeMutableRawPointer(data))
+        #expect(dragged.formats().contains(UINT(CF_UNICODETEXT)))
+        let items = Win32Pasteboard.items(from: dragged)
+        #expect(items.count == 1)
+        #expect(items.first?.first { $0.type == .string }?.data == Data("dragged".utf8))
+        #expect(items.first?.first { $0.type.rawValue == "com.example.big" }?.data.count == 100_000)
     }
     #endif
 }

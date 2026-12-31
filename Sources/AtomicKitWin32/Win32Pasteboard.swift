@@ -29,53 +29,93 @@ final class Win32Pasteboard: NSPasteboardSystemBackend {
     func items() -> [Item] {
         guard OpenClipboard(nil) else { return [] }
         defer { CloseClipboard() }
-        if let data = Self.read(Self.itemsFormat), let items = Self.decode(data) { return items }
+        return Self.items(from: Clipboard())
+    }
+
+    /// Where the formats are read from: the clipboard, or what a drag of OLE carries.
+    protocol Source {
+        /// The formats that it has, in its order.
+        func formats() -> [UINT]
+        /// What it has in `format`.
+        func data(_ format: UINT) -> Data?
+    }
+
+    /// The clipboard, while it is open.
+    private struct Clipboard: Source {
+        func formats() -> [UINT] {
+            var formats: [UINT] = [], format = EnumClipboardFormats(0)
+            while format != 0 {
+                formats.append(format)
+                format = EnumClipboardFormats(format)
+            }
+            return formats
+        }
+
+        func data(_ format: UINT) -> Data? {
+            guard IsClipboardFormatAvailable(format), let handle = GetClipboardData(format), let bytes = GlobalLock(handle)
+            else { return nil }
+            defer { GlobalUnlock(handle) }
+            return Data(bytes: bytes, count: Int(GlobalSize(handle)))
+        }
+    }
+
+    private static let link = format("UniformResourceLocatorW")
+
+    /// The items of what `source` has, as the types of AppKit.
+    static func items(from source: some Source) -> [Item] {
+        if let data = source.data(itemsFormat), let items = decode(data) { return items }
         var first: Item = []
-        if let string = Self.readText() { first.append((.string, Data(string.utf8))) }
-        if let png = Self.read(Self.pngFormat) { first.append((.png, png)) }
-        if let html = Self.read(Self.htmlFormat).flatMap(Self.html(fromClipboard:)) { first.append((.html, html)) }
-        if let rtf = Self.read(Self.rtfFormat) { first.append((.rtf, rtf)) }
+        if let string = source.data(text).map(Self.string(fromUTF16:)) { first.append((.string, Data(string.utf8))) }
+        if let png = source.data(pngFormat) { first.append((.png, png)) }
+        if let html = source.data(htmlFormat).flatMap(html(fromClipboard:)) { first.append((.html, html)) }
+        if let rtf = source.data(rtfFormat) { first.append((.rtf, rtf)) }
+        // A link that a browser drags.
+        if let url = source.data(link).map(Self.string(fromUTF16:)).flatMap(URL.init(string:)), !url.isFileURL {
+            first.append((.URL, Data(url.absoluteString.utf8)))
+        }
         // The formats that other apps of AtomicKit named by a type identifier.
-        var format = EnumClipboardFormats(0)
-        while format != 0 {
-            if format >= 0xC000, let name = Self.name(of: format), Self.isTypeIdentifier(name),
-               !first.contains(where: { $0.type.rawValue == name }), let data = Self.read(format) {
+        for format in source.formats() where format >= 0xC000 {
+            if let name = name(of: format), isTypeIdentifier(name), !first.contains(where: { $0.type.rawValue == name }),
+               let data = source.data(format) {
                 first.append((NSPasteboard.PasteboardType(name), data))
             }
-            format = EnumClipboardFormats(format)
         }
         // Each file is an item, as in the Finder; the first one also takes what else there is.
-        var items: [Item] = Self.readFiles().map { [(.fileURL, Data($0.absoluteString.utf8))] }
+        var items: [Item] = (source.data(files).map(Self.files(fromDropFiles:)) ?? []).map {
+            [(.fileURL, Data($0.absoluteString.utf8))]
+        }
         if items.isEmpty { return first.isEmpty ? [] : [first] }
         items[0] += first
         return items
     }
 
-    private static func read(_ format: UINT) -> Data? {
-        guard IsClipboardFormatAvailable(format), let handle = GetClipboardData(format), let bytes = GlobalLock(handle)
-        else { return nil }
-        defer { GlobalUnlock(handle) }
-        return Data(bytes: bytes, count: Int(GlobalSize(handle)))
+    /// Text in UTF-16, up to its first zero.
+    static func string(fromUTF16 data: Data) -> String {
+        let units = stride(from: data.startIndex, to: data.endIndex - 1, by: 2).lazy
+            .map { UInt16(data[$0]) | UInt16(data[$0 + 1]) << 8 }
+            .prefix { $0 != 0 }
+        return String(decoding: Array(units), as: UTF16.self)
     }
 
-    private static func readText() -> String? {
-        guard IsClipboardFormatAvailable(text), let handle = GetClipboardData(text), let bytes = GlobalLock(handle)
-        else { return nil }
-        defer { GlobalUnlock(handle) }
-        return String(decodingCString: bytes.assumingMemoryBound(to: UInt16.self), as: UTF16.self)
-    }
-
-    private static func readFiles() -> [URL] {
-        guard IsClipboardFormatAvailable(files), let handle = GetClipboardData(files) else { return [] }
-        let drop = HDROP(OpaquePointer(handle))
-        let count = DragQueryFileW(drop, 0xFFFF_FFFF, nil, 0)
-        return (0..<count).compactMap { index in
-            let length = DragQueryFileW(drop, index, nil, 0)
-            guard length > 0 else { return nil }
-            var buffer = [WCHAR](repeating: 0, count: Int(length) + 1)
-            DragQueryFileW(drop, index, &buffer, length + 1)
-            return URL(fileURLWithPath: String(decodingCString: buffer, as: UTF16.self))
+    /// The files of a `DROPFILES`: the paths after it, each ended by a zero, in UTF-16 when it says so.
+    static func files(fromDropFiles data: Data) -> [URL] {
+        guard data.count >= 20 else { return [] }
+        func dword(_ at: Int) -> Int { (0..<4).reduce(0) { $0 | Int(data[data.startIndex + at + $1]) << (8 * $1) } }
+        let start = dword(0), isWide = dword(16) != 0
+        guard start >= 20, start < data.count else { return [] }
+        let rest = data.dropFirst(start)
+        let paths: [String]
+        if isWide {
+            let units = stride(from: rest.startIndex, to: rest.endIndex - 1, by: 2).map {
+                UInt16(rest[$0]) | UInt16(rest[$0 + 1]) << 8
+            }
+            paths = units.split(separator: 0, omittingEmptySubsequences: false).prefix { !$0.isEmpty }
+                .map { String(decoding: Array($0), as: UTF16.self) }
+        } else {
+            paths = rest.split(separator: 0, omittingEmptySubsequences: false).prefix { !$0.isEmpty }
+                .map { String(decoding: Array($0), as: UTF8.self) }
         }
+        return paths.map { URL(fileURLWithPath: $0) }
     }
 
     private static func name(of format: UINT) -> String? {

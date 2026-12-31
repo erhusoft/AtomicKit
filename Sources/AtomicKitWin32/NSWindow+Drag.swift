@@ -11,7 +11,8 @@ final class Win32DraggingInfo: NSDraggingInfo {
     let draggingPasteboard: NSPasteboard
     let session: NSDraggingSession?
 
-    init(sequence: Int, location: NSPoint, session: NSDraggingSession?, text: String?) {
+    /// `items` is what a drag of another app carries; one of this app has its own pasteboard.
+    init(sequence: Int, location: NSPoint, session: NSDraggingSession?, items: () -> WindowsDnDRouter.Items) {
         draggingSequenceNumber = sequence
         draggingLocation = location
         self.session = session
@@ -19,7 +20,11 @@ final class Win32DraggingInfo: NSDraggingInfo {
             draggingPasteboard = session.draggingPasteboard
         } else {
             draggingPasteboard = NSPasteboard()
-            if let text { _ = draggingPasteboard.setString(text, forType: .string) }
+            draggingPasteboard.writeItems(items().map { types in
+                let item = NSPasteboardItem()
+                for (type, data) in types { _ = item.setData(data, forType: type) }
+                return item
+            })
         }
     }
 
@@ -49,10 +54,10 @@ extension NSWindow {
         let registered = WindowsDnDRouter.shared.routes[key] != nil
         if wanted, !registered {
             WindowsDnDRouter.shared.register(hwnd: key, handler: .init(
-                enter: { [weak self] x, y, id, text in self?.dragMoved(x, y, id, text, isNew: true) ?? 0 },
-                over: { [weak self] x, y, id, text in self?.dragMoved(x, y, id, text, isNew: false) ?? 0 },
+                enter: { [weak self] x, y, id, items in self?.dragMoved(x, y, id, items, isNew: true) ?? 0 },
+                over: { [weak self] x, y, id, items in self?.dragMoved(x, y, id, items, isNew: false) ?? 0 },
                 leave: { [weak self] in self?.dragLeft() },
-                drop: { [weak self] x, y, id, text in self?.dragDropped(x, y, id, text) }))
+                drop: { [weak self] x, y, id, items in self?.dragDropped(x, y, id, items) }))
         } else if !wanted, registered {
             WindowsDnDRouter.shared.unregister(hwnd: key)
         }
@@ -72,14 +77,14 @@ extension NSWindow {
         return contentView.flatMap(find)
     }
 
-    private func dragMoved(_ x: Int32, _ y: Int32, _ id: UInt64, _ text: String?, isNew: Bool) -> Int32 {
+    private func dragMoved(_ x: Int32, _ y: Int32, _ id: UInt64, _ items: () -> WindowsDnDRouter.Items, isNew: Bool) -> Int32 {
         let key = ObjectIdentifier(self)
         let point = convertPoint(fromScreen: NSPoint(x: Double(x), y: Double(y)))
         var drag = Win32Drags.current[key]
         if isNew || drag == nil {
             Win32Drags.lastSequence += 1
             drag = (Win32DraggingInfo(sequence: Win32Drags.lastSequence, location: point,
-                                      session: id == 0 ? nil : Win32Drags.sessions[id], text: text), nil)
+                                      session: id == 0 ? nil : Win32Drags.sessions[id], items: items), nil)
         }
         guard var drag else { return 0 }
         drag.info.draggingLocation = point
@@ -102,12 +107,12 @@ extension NSWindow {
         drag.target?.draggingExited(drag.info)
     }
 
-    private func dragDropped(_ x: Int32, _ y: Int32, _ id: UInt64, _ text: String?) {
+    private func dragDropped(_ x: Int32, _ y: Int32, _ id: UInt64, _ items: () -> WindowsDnDRouter.Items) {
         let key = ObjectIdentifier(self)
         let point = convertPoint(fromScreen: NSPoint(x: Double(x), y: Double(y)))
         let info = Win32Drags.current.removeValue(forKey: key)?.info
             ?? Win32DraggingInfo(sequence: Win32Drags.lastSequence + 1, location: point,
-                                 session: id == 0 ? nil : Win32Drags.sessions[id], text: text)
+                                 session: id == 0 ? nil : Win32Drags.sessions[id], items: items)
         info.draggingLocation = point
         guard let target = dropTarget(at: point) else { return }
         guard target.prepareForDragOperation(info) else { return }

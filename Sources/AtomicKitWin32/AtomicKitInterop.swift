@@ -2,6 +2,7 @@
 import AtomicKitPortable
 import Foundation
 import CAtomicKitWin
+import WinSDK
 
 // ── El puente de OLE Drag & Drop ────────────────────────────────────────────
 // Las ventanas registran un handler por su hwnd; los callbacks del shim llegan
@@ -10,11 +11,16 @@ import CAtomicKitWin
 @MainActor package final class WindowsDnDRouter {
     package static let shared = WindowsDnDRouter()
 
+    /// What a drag carries: items, each with its types and their data, as in `NSPasteboard`.
+    package typealias Items = [[(type: NSPasteboard.PasteboardType, data: Data)]]
+
+    /// What is told of a drag. Its items are read only when they are asked for, and only during the call: OLE gives
+    /// what is dragged for that long.
     package struct Handler {
-        package init(enter: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 },
-                    over: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 },
+        package init(enter: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ items: () -> Items) -> Int32 = { _, _, _, _ in 0 },
+                    over: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ items: () -> Items) -> Int32 = { _, _, _, _ in 0 },
                     leave: @escaping () -> Void = {},
-                    drop: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Void = { _, _, _, _ in }) {
+                    drop: @escaping (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ items: () -> Items) -> Void = { _, _, _, _ in }) {
             self.enter = enter
             self.over = over
             self.leave = leave
@@ -22,36 +28,58 @@ import CAtomicKitWin
         }
 
         /// The drag entered the window: returns the allowed effect (1 = copy).
-        package var enter: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 }
+        package var enter: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ items: () -> Items) -> Int32
         /// It moves over the window: returns the allowed effect.
-        package var over: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Int32 = { _, _, _, _ in 0 }
+        package var over: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ items: () -> Items) -> Int32
         /// It left the window.
-        package var leave: () -> Void = {}
+        package var leave: () -> Void
         /// It was dropped on the window, with the id of the payload of this app (0 when it comes from another one)
-        /// and the text it carries.
-        package var drop: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ text: String?) -> Void = { _, _, _, _ in }
+        /// and what it carries.
+        package var drop: (_ x: Int32, _ y: Int32, _ payloadId: UInt64, _ items: () -> Items) -> Void
     }
 
     package private(set) var routes: [UInt: Handler] = [:]
 
-    private static let cEnter: @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, UInt64, UnsafePointer<CChar>?) -> Int32 = { hwnd, x, y, id, text in
-        nonisolated(unsafe) let key = UInt(bitPattern: hwnd)
-        let carried = text.map { String(cString: $0) }
-        return MainActor.assumeIsolated { shared.routes[key]?.enter(x, y, id, carried) ?? 0 }
+    /// What a drag of OLE carries, read from its `IDataObject` while the call that brought it lasts.
+    struct Dragged: Win32Pasteboard.Source {
+        let object: UnsafeMutableRawPointer
+
+        func formats() -> [UINT] {
+            let count = atkwin_data_formats(object, nil, 0)
+            guard count > 0 else { return [] }
+            var formats = [UInt32](repeating: 0, count: Int(count))
+            let read = atkwin_data_formats(object, &formats, count)
+            return Array(formats.prefix(Int(min(read, count))))
+        }
+
+        func data(_ format: UINT) -> Data? {
+            var size: Int64 = 0
+            guard let bytes = atkwin_data_copy(object, format, &size) else { return nil }
+            defer { atkwin_free(bytes) }
+            return Data(bytes: bytes, count: Int(size))
+        }
     }
-    private static let cOver: @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, UInt64, UnsafePointer<CChar>?) -> Int32 = { hwnd, x, y, id, text in
-        nonisolated(unsafe) let key = UInt(bitPattern: hwnd)
-        let carried = text.map { String(cString: $0) }
-        return MainActor.assumeIsolated { shared.routes[key]?.over(x, y, id, carried) ?? 0 }
+
+    private static func items(of data: UnsafeMutableRawPointer?) -> Items {
+        guard let data else { return [] }
+        return Win32Pasteboard.items(from: Dragged(object: data))
+    }
+
+    private static let cEnter: @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, UInt64, UnsafeMutableRawPointer?) -> Int32 = { hwnd, x, y, id, data in
+        nonisolated(unsafe) let (key, data) = (UInt(bitPattern: hwnd), data)
+        return MainActor.assumeIsolated { shared.routes[key]?.enter(x, y, id) { items(of: data) } ?? 0 }
+    }
+    private static let cOver: @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, UInt64, UnsafeMutableRawPointer?) -> Int32 = { hwnd, x, y, id, data in
+        nonisolated(unsafe) let (key, data) = (UInt(bitPattern: hwnd), data)
+        return MainActor.assumeIsolated { shared.routes[key]?.over(x, y, id) { items(of: data) } ?? 0 }
     }
     private static let cLeave: @convention(c) (UnsafeMutableRawPointer?) -> Void = { hwnd in
         nonisolated(unsafe) let key = UInt(bitPattern: hwnd)
         MainActor.assumeIsolated { shared.routes[key]?.leave() }
     }
-    private static let cDrop: @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, UInt64, UnsafePointer<CChar>?) -> Void = { hwnd, x, y, id, text in
-        nonisolated(unsafe) let key = UInt(bitPattern: hwnd)
-        let carried = text.map { String(cString: $0) }
-        MainActor.assumeIsolated { shared.routes[key]?.drop(x, y, id, carried) }
+    private static let cDrop: @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, UInt64, UnsafeMutableRawPointer?) -> Void = { hwnd, x, y, id, data in
+        nonisolated(unsafe) let (key, data) = (UInt(bitPattern: hwnd), data)
+        MainActor.assumeIsolated { shared.routes[key]?.drop(x, y, id) { items(of: data) } }
     }
 
     /// Registers the window as a drop target of OLE, with the handler of its views.

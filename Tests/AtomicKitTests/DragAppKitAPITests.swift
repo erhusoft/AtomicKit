@@ -89,10 +89,11 @@ import WinSDK
         let origin = window.frame.origin
         func at(_ x: Double, _ y: Double) -> (Int32, Int32) { (Int32(origin.x + x), Int32(origin.y + y)) }
         let (x1, y1) = at(20, 30), (x2, y2) = at(40, 30), (x3, y3) = at(200, 50)
-        #expect(route.enter(x1, y1, 0, "hello") == 1)
-        #expect(route.over(x2, y2, 0, "hello") == 1)
-        #expect(route.over(x3, y3, 0, "hello") == 1)
-        route.drop(x3, y3, 0, "hello")
+        let hello: () -> WindowsDnDRouter.Items = { [[(.string, Data("hello".utf8))]] }
+        #expect(route.enter(x1, y1, 0, hello) == 1)
+        #expect(route.over(x2, y2, 0, hello) == 1)
+        #expect(route.over(x3, y3, 0, hello) == 1)
+        route.drop(x3, y3, 0, hello)
         #expect(left.heard == ["entered", "updated", "exited"])
         #expect(right.heard == ["entered", "performed"])
         #expect(left.texts.allSatisfy { $0 == "hello" } && right.texts.allSatisfy { $0 == "hello" })
@@ -101,6 +102,35 @@ import WinSDK
         left.unregisterDraggedTypes()
         right.unregisterDraggedTypes()
         #expect(WindowsDnDRouter.shared.routes[key] == nil)
+    }
+
+    /// What another app drags arrives with the types of AppKit: text, the files of Explorer, a link of a browser and the
+    /// types that apps of AtomicKit name by their identifier.
+    @Test func whatAnotherAppDragsIsReadAsTheTypesOfAppKit() throws {
+        struct Dragged: Win32Pasteboard.Source {
+            var held: [UINT: Data] = [:]
+            func formats() -> [UINT] { held.keys.sorted() }
+            func data(_ format: UINT) -> Data? { held[format] }
+        }
+        func utf16(_ text: String) -> Data { Data((text.utf16 + [0]).flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] }) }
+        func format(_ name: String) -> UINT { name.withCString(encodedAs: UTF16.self) { RegisterClipboardFormatW($0) } }
+        var files = Data([20, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0])
+        files += utf16("C:\\Temp\\a.txt") + utf16("C:\\Temp\\b c.png") + Data([0, 0])
+        var dragged = Dragged()
+        dragged.held[UINT(CF_UNICODETEXT)] = utf16("hola")
+        dragged.held[UINT(CF_HDROP)] = files
+        dragged.held[format("UniformResourceLocatorW")] = utf16("https://example.com/a")
+        dragged.held[format("com.example.note")] = Data([7, 8])
+        let items = Win32Pasteboard.items(from: dragged)
+        #expect(items.count == 2, "each file is an item")
+        let first = try #require(items.first)
+        #expect(first.map(\.type) == [.fileURL, .string, .URL, NSPasteboard.PasteboardType("com.example.note")])
+        #expect(String(decoding: first[0].data, as: UTF8.self).hasSuffix("a.txt"))
+        #expect(String(decoding: first[1].data, as: UTF8.self) == "hola")
+        #expect(String(decoding: first[2].data, as: UTF8.self) == "https://example.com/a")
+        #expect(first[3].data == Data([7, 8]))
+        #expect(items.last.map { String(decoding: $0[0].data, as: UTF8.self).hasSuffix("b%20c.png") } == true)
+        #expect(Win32Pasteboard.items(from: Dragged()).isEmpty)
     }
     #endif
 }

@@ -7,6 +7,7 @@
 #include <objidl.h>
 #include <shlwapi.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static AtkDndCallbacks g_callbacks = {};
@@ -142,11 +143,12 @@ public:
 class DropTarget : public IDropTarget {
     LONG refs = 1;
     HWND hwnd = nullptr;
-    bool inside = false;
+    // What is dragged over the window, kept from DragEnter to DragLeave or Drop, as DragOver does not bring it.
+    IDataObject* current = nullptr;
     uint64_t currentId = 0;
-    char currentText[2048] = {};
 public:
     explicit DropTarget(HWND window) : hwnd(window) {}
+    virtual ~DropTarget() { forget(); }
 
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** out) override {
         if (!out) return E_POINTER;
@@ -156,72 +158,105 @@ public:
     ULONG STDMETHODCALLTYPE AddRef() override { return static_cast<ULONG>(InterlockedIncrement(&refs)); }
     ULONG STDMETHODCALLTYPE Release() override { ULONG left = static_cast<ULONG>(InterlockedDecrement(&refs)); if (!left) delete this; return left; }
 
-    static POINTL pointOf(POINT pt) { POINTL p; p.x = pt.x; p.y = pt.y; return p; }
-
     HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data, DWORD, POINTL, DWORD* effect) override {
+        forget();
         if (!g_callbacks.dragEnter || !data) { if (effect) *effect = DROPEFFECT_NONE; return S_OK; }
-        inside = true;
+        current = data;
+        current->AddRef();
+        currentId = payloadId(data);
         POINT pt = cursorNow();
-        readPayload(data, &currentId, currentText, sizeof(currentText));
-        int32_t allowed = g_callbacks.dragEnter(hwnd, pt.x, pt.y, currentId, currentText[0] ? currentText : nullptr);
+        int32_t allowed = g_callbacks.dragEnter(hwnd, pt.x, pt.y, currentId, current);
         if (effect) *effect = allowed ? DROPEFFECT_COPY : DROPEFFECT_NONE;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL, DWORD* effect) override {
-        if (!g_callbacks.dragOver || !inside) { if (effect) *effect = DROPEFFECT_NONE; return S_OK; }
+        if (!g_callbacks.dragOver || !current) { if (effect) *effect = DROPEFFECT_NONE; return S_OK; }
         POINT pt = cursorNow();
-        int32_t allowed = g_callbacks.dragOver(hwnd, pt.x, pt.y, currentId, currentText[0] ? currentText : nullptr);
+        int32_t allowed = g_callbacks.dragOver(hwnd, pt.x, pt.y, currentId, current);
         if (effect) *effect = allowed ? DROPEFFECT_COPY : DROPEFFECT_NONE;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE DragLeave() override {
-        inside = false;
-        currentId = 0;
-        currentText[0] = 0;
+        forget();
         if (g_callbacks.dragLeave) g_callbacks.dragLeave(hwnd);
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE Drop(IDataObject* data, DWORD, POINTL, DWORD* effect) override {
-        inside = false;
+        forget();
         if (!g_callbacks.dropped || !data) { if (effect) *effect = DROPEFFECT_NONE; return S_OK; }
         POINT pt = cursorNow();
-        uint64_t id = 0; char text[2048] = {};
-        readPayload(data, &id, text, sizeof(text));
-        currentId = 0;
-        currentText[0] = 0;
-        g_callbacks.dropped(hwnd, pt.x, pt.y, id, text[0] ? text : nullptr);
+        g_callbacks.dropped(hwnd, pt.x, pt.y, payloadId(data), data);
         if (effect) *effect = DROPEFFECT_COPY;
         return S_OK;
     }
 
 private:
+    void forget() {
+        if (current) current->Release();
+        current = nullptr;
+        currentId = 0;
+    }
     static POINT cursorNow() { POINT pt; GetCursorPos(&pt); return pt; }
-    static void readPayload(IDataObject* data, uint64_t* id, char* text, size_t textSize) {
-        *id = 0; text[0] = 0;
-        FORMATETC privateQuery = { static_cast<CLIPFORMAT>(privateFormat()), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    static uint64_t payloadId(IDataObject* data) {
+        uint64_t id = 0;
+        FORMATETC query = { static_cast<CLIPFORMAT>(privateFormat()), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
         STGMEDIUM medium = {};
-        if (SUCCEEDED(data->GetData(&privateQuery, &medium))) {
-            if (medium.tymed == TYMED_HGLOBAL && medium.hGlobal) {
+        if (SUCCEEDED(data->GetData(&query, &medium))) {
+            if (medium.tymed == TYMED_HGLOBAL && medium.hGlobal && GlobalSize(medium.hGlobal) >= sizeof(uint64_t)) {
                 auto src = static_cast<uint64_t*>(GlobalLock(medium.hGlobal));
-                if (src) { *id = *src; GlobalUnlock(medium.hGlobal); }
-            }
-            ReleaseStgMedium(&medium);
-            if (*id != 0) return;
-        }
-        medium = {};
-        FORMATETC textQuery = { CF_UNICODETEXT, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
-        if (SUCCEEDED(data->GetData(&textQuery, &medium))) {
-            if (medium.tymed == TYMED_HGLOBAL && medium.hGlobal) {
-                auto src = static_cast<WCHAR*>(GlobalLock(medium.hGlobal));
-                if (src) {
-                    WideCharToMultiByte(CP_UTF8, 0, src, -1, text, static_cast<int>(textSize), nullptr, nullptr);
-                    GlobalUnlock(medium.hGlobal);
-                }
+                if (src) { id = *src; GlobalUnlock(medium.hGlobal); }
             }
             ReleaseStgMedium(&medium);
         }
+        return id;
     }
 };
+
+int32_t atkwin_data_formats(void* data, uint32_t* formats, int32_t capacity) {
+    auto object = static_cast<IDataObject*>(data);
+    if (!object) return 0;
+    IEnumFORMATETC* list = nullptr;
+    if (FAILED(object->EnumFormatEtc(DATADIR_GET, &list)) || !list) return 0;
+    int32_t count = 0;
+    FORMATETC format = {};
+    while (list->Next(1, &format, nullptr) == S_OK) {
+        if (format.ptd) CoTaskMemFree(format.ptd);
+        if (!(format.tymed & TYMED_HGLOBAL) || format.dwAspect != DVASPECT_CONTENT) continue;
+        bool seen = false;
+        for (int32_t i = 0; i < count && i < capacity; i++) seen = seen || formats[i] == format.cfFormat;
+        if (seen) continue;
+        if (count < capacity && formats) formats[count] = format.cfFormat;
+        count++;
+    }
+    list->Release();
+    return count;
+}
+
+uint8_t* atkwin_data_copy(void* data, uint32_t format, int64_t* size) {
+    if (size) *size = 0;
+    auto object = static_cast<IDataObject*>(data);
+    if (!object) return nullptr;
+    FORMATETC query = { static_cast<CLIPFORMAT>(format), nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL };
+    STGMEDIUM medium = {};
+    if (FAILED(object->GetData(&query, &medium))) return nullptr;
+    uint8_t* copy = nullptr;
+    if (medium.tymed == TYMED_HGLOBAL && medium.hGlobal) {
+        SIZE_T length = GlobalSize(medium.hGlobal);
+        auto src = GlobalLock(medium.hGlobal);
+        if (src) {
+            copy = static_cast<uint8_t*>(malloc(length ? length : 1));
+            if (copy) {
+                memcpy(copy, src, length);
+                if (size) *size = static_cast<int64_t>(length);
+            }
+            GlobalUnlock(medium.hGlobal);
+        }
+    }
+    ReleaseStgMedium(&medium);
+    return copy;
+}
+
+void atkwin_free(void* bytes) { free(bytes); }
 
 int32_t atkwin_drop_register(void* hwnd, const AtkDndCallbacks* callbacks) {
     atkwin_ole_init();

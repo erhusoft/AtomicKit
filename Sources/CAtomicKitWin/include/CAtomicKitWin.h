@@ -12,15 +12,16 @@ extern "C" {
 // The callbacks are called on the main thread, from the loop of DoDragDrop.
 
 typedef struct AtkDndCallbacks {
+    // `payloadId` is the id of a drag of this app (0 when it comes from another one), and `data` the IDataObject of
+    // the drag, which can be read with atkwin_data_formats and atkwin_data_copy only during the call.
     // Over the window with a drag. Returns the effect that the target allows (DROPEFFECT_*).
-    int32_t (*dragEnter)(void* hwnd, int32_t x, int32_t y, uint64_t payloadId, const char* text);
+    int32_t (*dragEnter)(void* hwnd, int32_t x, int32_t y, uint64_t payloadId, void* data);
     // Moving over the window. Returns the effect that the target allows.
-    int32_t (*dragOver)(void* hwnd, int32_t x, int32_t y, uint64_t payloadId, const char* text);
+    int32_t (*dragOver)(void* hwnd, int32_t x, int32_t y, uint64_t payloadId, void* data);
     // The drag left the window.
     void (*dragLeave)(void* hwnd);
-    // Dropped on the window. `payloadId` is the id of the drag of this app (0 when it comes from another one), and
-    // `text` is the text that carries (null when it carries none).
-    void (*dropped)(void* hwnd, int32_t x, int32_t y, uint64_t payloadId, const char* text);
+    // Dropped on the window.
+    void (*dropped)(void* hwnd, int32_t x, int32_t y, uint64_t payloadId, void* data);
 } AtkDndCallbacks;
 
 // Initializes OLE on the main thread (STA), once. Returns 0 on success or when it was already there.
@@ -31,6 +32,16 @@ int32_t atkwin_drop_register(void* hwnd, const AtkDndCallbacks* callbacks);
 
 // Takes the registration away.
 void atkwin_drop_unregister(void* hwnd);
+
+// The clipboard formats that `data` (an IDataObject) has in memory (TYMED_HGLOBAL), up to `capacity` of them.
+// Returns how many there are.
+int32_t atkwin_data_formats(void* data, uint32_t* formats, int32_t capacity);
+
+// A copy of what `data` has in `format`, which atkwin_free gives back, or null when it has none. `size` is its length.
+uint8_t* atkwin_data_copy(void* data, uint32_t format, int64_t* size);
+
+// Frees what atkwin_data_copy gave.
+void atkwin_free(void* bytes);
 
 // Starts a drag of OLE that carries `payloadId` in the private format of the app and `text` (UTF-8, may be null) as
 // plain text. Runs its own loop of messages and returns the final effect (DROPEFFECT_*), or 0 when it was cancelled.
