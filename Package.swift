@@ -46,13 +46,24 @@ let package = Package(
         .library(name: "AtomicKit", targets: ["AtomicKit", "AtomicKitPortable"]),
         // UniformTypeIdentifiers en macOS; en Windows, que no lo tiene, `UTType` propio con la misma API.
         .library(name: "AtomicUniformTypeIdentifiers", targets: ["AtomicUniformTypeIdentifiers"]),
+        // CoreTransferable en macOS; en Windows, `Transferable` propio con la misma API.
+        .library(name: "AtomicCoreTransferable", targets: ["AtomicCoreTransferable"]),
     ] + windowsProducts,
     dependencies: [
         .package(path: "../AtomicGraphics"),
         .package(path: "../AtomicText"),
+        // Solo por AtomicCombine, que da `TopLevelEncoder` a `CodableRepresentation` en Windows.
+        .package(path: "../AtomicCore"),
     ],
     targets: windowsTargets + [
         .target(name: "AtomicUniformTypeIdentifiers"),
+        .target(
+            name: "AtomicCoreTransferable",
+            dependencies: [
+                "AtomicUniformTypeIdentifiers",
+                .product(name: "AtomicCombine", package: "AtomicCore"),
+            ]
+        ),
         // Las clases NS* propias, sin nada del sistema: lo de Windows está en AtomicKitWin32, que se pone solo al
         // cargar el programa. En macOS se reexporta de forma provisional hasta que AtomicKit sea AppKit (K6).
         .target(
@@ -80,7 +91,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AtomicKitTests",
-            dependencies: ["AtomicKit", "AtomicKitPortable", "AtomicUniformTypeIdentifiers"],
+            dependencies: ["AtomicKit", "AtomicKitPortable", "AtomicUniformTypeIdentifiers", "AtomicCoreTransferable"],
             swiftSettings: [
                 .define("STANDALONE")
             ]
