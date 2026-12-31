@@ -52,6 +52,8 @@ package protocol NSWindowPlatform {
     func toolbarTarget(of window: NSWindow, for event: NSEvent) -> NSView?
     /// Where the pointer is now, in the coordinates of the window.
     func mouseLocation(in window: NSWindow) -> NSPoint
+    /// A visual effect view that shows what is behind the window came, went, moved or changed its size.
+    func behindWindowMaterialsDidChange(in window: NSWindow)
 }
 
 extension NSWindow {

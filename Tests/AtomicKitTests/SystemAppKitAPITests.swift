@@ -3,6 +3,7 @@ import Testing
 import WinSDK
 @testable import AtomicKitPortable
 import AtomicKit
+import AtomicKitWin32
 
 /// What the views ask of the system goes through the API of AppKit: the keys held down with `NSEvent.modifierFlags`,
 /// the settings of accessibility with `NSWorkspace`, and the events that wait with `NSApplication.nextEvent`.
@@ -36,6 +37,26 @@ import AtomicKit
         window.level = .normal
         #expect(!isOnTop())
         #expect(window.mouseLocationOutsideOfEventStream == window.mouseLocationOutsideOfEventStream)
+    }
+
+    @Test(.enabled(if: Desktop.isPresent)) func aViewThatShowsWhatIsBehindTheWindowOpensTheStripOfTheSystem() {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled, .fullSizeContentView],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        window.contentView = content
+        let effect = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: 180, height: 300))
+        content.addSubview(effect)
+        #expect(window.requestedSidebarBackdropWidth == 180)
+        effect.frame = NSRect(x: 0, y: 0, width: 220, height: 300)
+        #expect(window.requestedSidebarBackdropWidth == 220)
+        effect.blendingMode = .withinWindow
+        #expect(window.requestedSidebarBackdropWidth == 0, "one that blends inside the window draws its own material")
+        effect.blendingMode = .behindWindow
+        #expect(window.requestedSidebarBackdropWidth == 220)
+        effect.removeFromSuperview()
+        #expect(window.requestedSidebarBackdropWidth == 0)
     }
 
     @Test(.enabled(if: Desktop.isPresent)) func aMoveOfThePointerThatWaitsIsFoundAndTaken() throws {

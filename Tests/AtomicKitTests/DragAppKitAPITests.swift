@@ -5,6 +5,7 @@ import struct Foundation.Data
 import AtomicKit
 #if os(Windows)
 import WinSDK
+@testable import AtomicKitWin32
 #endif
 
 /// Drags go through the API of AppKit: a view registers the types it takes and hears of a drag as a destination, and

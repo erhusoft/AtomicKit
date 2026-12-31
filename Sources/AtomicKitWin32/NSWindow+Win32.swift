@@ -89,7 +89,7 @@ extension NSWindow {
     }
 
     /// Enables or updates the translucent Windows 11 DWM Acrylic backdrop behind the sidebar strip.
-    public func setSidebarBackdropWidth(_ width: Double) {
+    package func setSidebarBackdropWidth(_ width: Double) {
         requestedSidebarBackdropWidth = max(0, width)
         let clamped = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 0 : requestedSidebarBackdropWidth
         let wantsBackdrop = clamped > 0
@@ -132,6 +132,23 @@ extension NSWindow {
         SetWindowPos(hwnd, nil, 0, 0, 0, 0,
                      UINT(SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE))
     }
+    /// How wide the strip at the leading edge is that shows what is behind the window: as far as the visual effect views
+    /// that blend with what is behind it go, among those that start at that edge.
+    var behindWindowStripWidth: Double {
+        func widest(in view: NSView) -> Double {
+            var found = 0.0
+            if !view.isHidden {
+                if let effect = view as? NSVisualEffectView, effect.blendingMode == .behindWindow {
+                    let place = effect.frameInWindow
+                    if place.minX <= 0.5, place.width > 0, place.height > 0 { found = place.maxX }
+                }
+                for subview in view.subviews { found = max(found, widest(in: subview)) }
+            }
+            return found
+        }
+        return contentView.map(widest) ?? 0
+    }
+
     /// The current pointer position in the window's client coordinates (top-left origin on Windows).
     var pointerLocation: AtomicKitPortable.NSPoint {
         var pt = POINT()
@@ -798,7 +815,7 @@ extension NSWindow {
         set { win32.isPopoverDisplayPending = newValue }
     }
     /// Width of the leading translucent sidebar backdrop strip on Windows 11 (0 = disabled).
-    public package(set) var sidebarBackdropWidth: Double {
+    package var sidebarBackdropWidth: Double {
         get { win32.sidebarBackdropWidth }
         set { win32.sidebarBackdropWidth = newValue }
     }
@@ -808,7 +825,7 @@ extension NSWindow {
         set { win32.requestedSidebarBackdropWidth = newValue }
     }
     /// Whether Windows 11 DWM Acrylic backdrop is currently active for the sidebar.
-    public package(set) var isSidebarBackdropActive: Bool {
+    package var isSidebarBackdropActive: Bool {
         get { win32.isSidebarBackdropActive }
         set { win32.isSidebarBackdropActive = newValue }
     }

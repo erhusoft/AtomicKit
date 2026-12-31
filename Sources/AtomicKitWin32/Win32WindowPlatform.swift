@@ -51,5 +51,8 @@ package final class Win32WindowPlatform: NSWindowPlatform {
     package func popoverContentFrame(of window: NSWindow) -> AtomicKitPortable.NSRect? { window.popoverContentFrame }
     package func toolbarTarget(of window: NSWindow, for event: NSEvent) -> NSView? { window.toolbarTarget(for: event) }
     package func mouseLocation(in window: NSWindow) -> AtomicKitPortable.NSPoint { window.pointerLocation }
+    package func behindWindowMaterialsDidChange(in window: NSWindow) {
+        window.setSidebarBackdropWidth(window.behindWindowStripWidth)
+    }
 }
 #endif

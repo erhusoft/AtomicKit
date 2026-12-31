@@ -5,9 +5,8 @@ import AtomicGraphics
 /// Una vista traslúcida que difumina lo que hay detrás de la ventana
 /// (`AppKit.NSVisualEffectView`).
 ///
-/// - Note: Pending in AtomicKit: el tipo existe y guarda sus propiedades; el desenfoque
-///   del fondo se dibuja con Acrylic en las ventanas que lo piden por su cuenta, y esta
-///   vista no dibuja material propio todavía.
+/// Con `.behindWindow` la vista no pinta nada: la ventana deja ver lo que hay detrás de ella en
+/// ese lugar, con el Acrylic de Windows. Con `.withinWindow` pinta un material aproximado.
 open class NSVisualEffectView: NSView {
     /// Lo que la vista traslúcida difumina (`AppKit.NSVisualEffectView.Material`).
     public enum Material: Int, Sendable {
@@ -53,7 +52,9 @@ open class NSVisualEffectView: NSView {
     /// How the view blends its material (`AppKit.NSVisualEffectView.blendingMode`).
     open var blendingMode: BlendingMode = .behindWindow {
         didSet {
-            if blendingMode != oldValue { needsDisplay = true }
+            guard blendingMode != oldValue else { return }
+            needsDisplay = true
+            behindWindowDidChange()
         }
     }
 
@@ -69,7 +70,35 @@ open class NSVisualEffectView: NSView {
         super.init(frame: frame)
     }
 
+    /// The window that was told of this view the last time, to tell it again when the view leaves.
+    private weak var toldWindow: NSWindow?
+
+    /// Tells the windows that what shows behind them changed: the one it left, and the one it is in.
+    private func behindWindowDidChange() {
+        #if os(Windows)
+        if let told = toldWindow, told !== window { NSWindow.platform?.behindWindowMaterialsDidChange(in: told) }
+        toldWindow = window
+        if let window { NSWindow.platform?.behindWindowMaterialsDidChange(in: window) }
+        #endif
+    }
+
+    open override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        behindWindowDidChange()
+    }
+
+    open override var isHidden: Bool {
+        didSet { if isHidden != oldValue { behindWindowDidChange() } }
+    }
+
+    open override func layout() {
+        super.layout()
+        behindWindowDidChange()
+    }
+
     open override func draw(_ dirtyRect: NSRect) {
+        // What is behind the window shows through it there: the window leaves the place to the system.
+        guard blendingMode == .withinWindow else { return }
         #if canImport(WinSDK)
         guard let window, let target = window.renderTarget as? D2DNativeRenderTarget else { return }
         let isDark = window.isDark
