@@ -233,4 +233,50 @@ extension NSWorkspace {
     /// The opener that the backend of the system installed.
     package static var opener: (any NSWorkspaceOpener)?
 }
+
+/// What the person asked the system for in how things are shown: the backend installs one.
+@MainActor
+package protocol NSWorkspaceAccessibilityDisplay: AnyObject {
+    var shouldReduceMotion: Bool { get }
+    var shouldReduceTransparency: Bool { get }
+    var shouldIncreaseContrast: Bool { get }
+    var shouldDifferentiateWithoutColor: Bool { get }
+    var shouldInvertColors: Bool { get }
+    var isScreenReaderRunning: Bool { get }
+}
+
+extension NSWorkspace {
+    /// What the backend of the system reads of the settings of accessibility.
+    package static var accessibilityDisplay: (any NSWorkspaceAccessibilityDisplay)?
+
+    /// Whether animations should be fewer (`AppKit.NSWorkspace.accessibilityDisplayShouldReduceMotion`).
+    public var accessibilityDisplayShouldReduceMotion: Bool { Self.accessibilityDisplay?.shouldReduceMotion ?? false }
+
+    /// Whether translucent backgrounds should be opaque
+    /// (`AppKit.NSWorkspace.accessibilityDisplayShouldReduceTransparency`).
+    public var accessibilityDisplayShouldReduceTransparency: Bool {
+        Self.accessibilityDisplay?.shouldReduceTransparency ?? false
+    }
+
+    /// Whether colors should contrast more (`AppKit.NSWorkspace.accessibilityDisplayShouldIncreaseContrast`).
+    public var accessibilityDisplayShouldIncreaseContrast: Bool { Self.accessibilityDisplay?.shouldIncreaseContrast ?? false }
+
+    /// Whether what color says should be said otherwise too
+    /// (`AppKit.NSWorkspace.accessibilityDisplayShouldDifferentiateWithoutColor`).
+    public var accessibilityDisplayShouldDifferentiateWithoutColor: Bool {
+        Self.accessibilityDisplay?.shouldDifferentiateWithoutColor ?? false
+    }
+
+    /// Whether the colors of the screen are inverted (`AppKit.NSWorkspace.accessibilityDisplayShouldInvertColors`).
+    public var accessibilityDisplayShouldInvertColors: Bool { Self.accessibilityDisplay?.shouldInvertColors ?? false }
+
+    /// Whether something reads the screen aloud: VoiceOver on the Mac, any screen reader on Windows
+    /// (`AppKit.NSWorkspace.isVoiceOverEnabled`).
+    public var isVoiceOverEnabled: Bool { Self.accessibilityDisplay?.isScreenReaderRunning ?? false }
+
+    /// Whether the person drives the computer with switches (`AppKit.NSWorkspace.isSwitchControlEnabled`).
+    ///
+    /// - Note: Pending in AtomicKit: always `false`; Windows has no such setting to read.
+    public var isSwitchControlEnabled: Bool { false }
+}
 #endif

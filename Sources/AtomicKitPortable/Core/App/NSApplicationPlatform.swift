@@ -19,6 +19,8 @@ package protocol NSApplicationPlatform: AnyObject {
     func popUp(_ menu: NSMenu, positioning item: NSMenuItem?, at location: NSPoint, in view: NSView?) -> Bool
     /// Calls `step` with the progress of `duration`, from 0 to 1, and `done` when it ends.
     func animate(duration: TimeInterval, step: @escaping (Double) -> Void, done: @escaping () -> Void)
+    /// The first event of the kinds in `mask` that already waits, taken out of the queue when `dequeue` says so.
+    func nextEvent(matching mask: NSEventEventTypeMask, dequeue: Bool) -> NSEvent?
 }
 
 /// Shows popovers in windows of their own.
@@ -33,11 +35,25 @@ package protocol NSPopoverPresenter: AnyObject {
 extension NSApplication {
     /// The system the application runs on.
     package static var platform: (any NSApplicationPlatform)?
+
+    /// The next event of the kinds in `mask` (`AppKit.NSApplication.nextEvent(matching:until:inMode:dequeue:)`).
+    ///
+    /// - Note: Pending in AtomicKit: it only looks at what already waits, without waiting until `expiration`; on
+    ///   Windows it only finds moves of the pointer, and one taken out of the queue is not delivered.
+    public func nextEvent(matching mask: NSEventEventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode,
+                          dequeue deqFlag: Bool) -> NSEvent? {
+        Self.platform?.nextEvent(matching: mask, dequeue: deqFlag)
+    }
 }
 
 extension NSEvent {
     /// Where the pointer is on the screen, in top-left screen coordinates. Any thread may ask.
     package nonisolated(unsafe) static var cursorLocationSource: (@Sendable () -> NSPoint)?
+    /// The modifier keys held down now.
+    package nonisolated(unsafe) static var modifierFlagsSource: (@Sendable () -> NSEventModifierFlags)?
+
+    /// The modifier keys held down now, wherever the pointer is (`AppKit.NSEvent.modifierFlags`).
+    public static var modifierFlags: NSEventModifierFlags { modifierFlagsSource?() ?? [] }
 }
 
 extension NSPopover {

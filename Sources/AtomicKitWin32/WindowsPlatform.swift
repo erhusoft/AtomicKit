@@ -21,6 +21,20 @@ package final class WindowsApplicationPlatform: NSApplicationPlatform {
 
     package var systemIsDark: Bool { WindowsAppearance.isDark }
 
+    /// A move of the pointer that waits in the queue of the thread: a drag while the left button is down.
+    package func nextEvent(matching mask: NSEventEventTypeMask, dequeue: Bool) -> NSEvent? {
+        guard !mask.isDisjoint(with: [.mouseMoved, .leftMouseDragged]) else { return nil }
+        var message = MSG()
+        let remove = UINT(dequeue ? PM_REMOVE : PM_NOREMOVE)
+        guard PeekMessageW(&message, nil, UINT(WM_MOUSEMOVE), UINT(WM_MOUSEMOVE), remove) else { return nil }
+        let type: NSEventType = (message.wParam & WPARAM(MK_LBUTTON)) != 0 ? .leftMouseDragged : .mouseMoved
+        guard mask.contains(NSEventEventTypeMask(type)) else { return nil }
+        let x = Double(Int16(truncatingIfNeeded: message.lParam & 0xFFFF))
+        let y = Double(Int16(truncatingIfNeeded: (message.lParam >> 16) & 0xFFFF))
+        return NSEvent(type: type, location: NSPoint(x: x, y: y), modifierFlags: WindowsEventLoop.modifiers,
+                       timestamp: WindowsEventLoop.time)
+    }
+
     /// Where the pointer is on the screen, from any thread.
     package nonisolated static func cursorLocation() -> AtomicKitPortable.NSPoint {
         var point = POINT(x: 0, y: 0)

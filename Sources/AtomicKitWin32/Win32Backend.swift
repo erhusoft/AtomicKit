@@ -20,6 +20,8 @@ package enum Win32Backend {
         NSApplication.platform = WindowsApplicationPlatform()
         NSPopover.presenter = WindowsPopoverPresenter()
         NSEvent.cursorLocationSource = { WindowsApplicationPlatform.cursorLocation() }
+        NSEvent.modifierFlagsSource = { WindowsEventLoop.modifiers }
+        NSWorkspace.accessibilityDisplay = Win32AccessibilityDisplay()
     }
 }
 

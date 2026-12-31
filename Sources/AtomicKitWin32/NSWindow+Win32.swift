@@ -100,7 +100,7 @@ extension NSWindow {
     /// Enables or updates the translucent Windows 11 DWM Acrylic backdrop behind the sidebar strip.
     public func setSidebarBackdropWidth(_ width: Double) {
         requestedSidebarBackdropWidth = max(0, width)
-        let clamped = WindowsKeyboard.reduceTransparency ? 0 : requestedSidebarBackdropWidth
+        let clamped = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency ? 0 : requestedSidebarBackdropWidth
         let wantsBackdrop = clamped > 0
         guard abs(clamped - sidebarBackdropWidth) > 0.5 || wantsBackdrop != dwmBackdropApplied else { return }
         sidebarBackdropWidth = clamped

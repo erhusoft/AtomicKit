@@ -47,7 +47,7 @@ import WinSDK
     static var time: TimeInterval { ProcessInfo.processInfo.systemUptime }
 
     /// The keys held down. Control does what Command does on the Mac.
-    static var modifiers: NSEventModifierFlags {
+    nonisolated static var modifiers: NSEventModifierFlags {
         func isDown(_ key: Int32) -> Bool { GetKeyState(key) < 0 }
         var flags: NSEventModifierFlags = []
         if isDown(VK_SHIFT) { flags.insert(.shift) }
@@ -80,22 +80,17 @@ import WinSDK
     }
 }
 
-/// What the views ask of the system.
-@MainActor public enum WindowsKeyboard {
-    /// The keys held down now.
-    public static var modifiers: NSEventModifierFlags { WindowsEventLoop.modifiers }
-    /// Whether Windows is set to dark.
-    public static var isDark: Bool { WindowsAppearance.isDark }
-
+/// The settings of accessibility of Windows, for `NSWorkspace`.
+final class Win32AccessibilityDisplay: NSWorkspaceAccessibilityDisplay {
     /// Whether Windows animations are turned off (`SPI_GETCLIENTAREAANIMATION`).
-    public static var reduceMotion: Bool {
+    var shouldReduceMotion: Bool {
         var enabled: WindowsBool = true
         guard SystemParametersInfoW(UINT(SPI_GETCLIENTAREAANIMATION), 0, &enabled, 0) else { return false }
         return !enabled.boolValue
     }
 
     /// Whether Windows transparency effects are turned off in Personalize settings.
-    public static var reduceTransparency: Bool {
+    var shouldReduceTransparency: Bool {
         var value: DWORD = 1, size = DWORD(MemoryLayout<DWORD>.size)
         let key = Array("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize".utf16) + [0]
         let name = Array("EnableTransparency".utf16) + [0]
@@ -105,15 +100,21 @@ import WinSDK
     }
 
     /// Whether High Contrast mode is active (`SPI_GETHIGHCONTRAST`).
-    public static var highContrast: Bool {
+    var shouldIncreaseContrast: Bool {
         var hc = HIGHCONTRASTW()
         hc.cbSize = UINT(MemoryLayout<HIGHCONTRASTW>.size)
         guard SystemParametersInfoW(UINT(SPI_GETHIGHCONTRAST), hc.cbSize, &hc, 0) else { return false }
         return (hc.dwFlags & DWORD(HCF_HIGHCONTRASTON)) != 0
     }
 
+    /// Windows has no setting of its own for it: High Contrast stands for it, as colors then say little.
+    var shouldDifferentiateWithoutColor: Bool { shouldIncreaseContrast }
+
+    /// The color filters of Windows are not read yet.
+    var shouldInvertColors: Bool { false }
+
     /// Whether a screen reader is running (`SPI_GETSCREENREADER`).
-    public static var screenReader: Bool {
+    var isScreenReaderRunning: Bool {
         var running: WindowsBool = false
         guard SystemParametersInfoW(UINT(SPI_GETSCREENREADER), 0, &running, 0) else { return false }
         return running.boolValue
