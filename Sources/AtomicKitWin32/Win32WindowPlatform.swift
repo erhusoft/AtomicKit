@@ -28,6 +28,7 @@ package final class Win32WindowPlatform: NSWindowPlatform {
         return NSScreen(frame: metrics.bounds, visibleFrame: metrics.visible, scaleFactor: Double(max(dpi, 96)) / 96)
     }
     package func draggedTypesDidChange(in window: NSWindow) { window.updateDropTarget() }
+    package func accessibilityDidChange(in window: NSWindow) { Win32Accessibility.serve(window) }
     package func beginDraggingSession(_ session: NSDraggingSession, in window: NSWindow) { window.runDrag(session) }
     package func titlebarHeight(of window: NSWindow) -> Double {
         window.hasOwnTitlebar ? window.effectiveToolbarHeight + window.accessoriesHeight : 0

@@ -307,20 +307,19 @@ struct AtomicKitTests {
         #endif
     }
 
-    @Test
+    @Test @MainActor
     func testAccessibilityElementStructure() {
-        #if !canImport(Darwin) || STANDALONE
-        let element = AtomicKit.NSAccessibilityElement(
-            role: .button,
-            label: "Incrementar",
-            value: "Activo",
-            frame: NSRect(x: 10, y: 10, width: 100, height: 30)
-        )
+        #if !canImport(AppKit)
+        let element = AtomicKit.NSAccessibilityElement.element(
+            withRole: .button, frame: NSRect(x: 10, y: 10, width: 100, height: 30), label: "Incrementar", parent: nil
+        ) as! AtomicKit.NSAccessibilityElement
+        element.setAccessibilityValue("Activo")
 
-        #expect(element.accessibilityRole == .button)
-        #expect(element.accessibilityLabel == "Incrementar")
-        #expect(element.accessibilityFrame.size.width == 100)
-        #expect(element.accessibilityPerformAction("AXPress") == true)
+        #expect(element.accessibilityRole() == .button)
+        #expect(element.accessibilityLabel() == "Incrementar")
+        #expect(element.accessibilityValue() as? String == "Activo")
+        #expect(element.accessibilityFrame().size.width == 100)
+        #expect(element.accessibilityPerformPress() == false)
         #endif
     }
 }

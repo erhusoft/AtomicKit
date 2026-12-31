@@ -155,6 +155,19 @@ open class NSView: NSResponder {
         #endif
     }
 
+    // MARK: Accessibility
+
+    /// The elements of accessibility this view holds, such as the parts of what it draws
+    /// (`AppKit.NSView.accessibilityChildren()`).
+    open func accessibilityChildren() -> [Any]? { accessibilityChildrenStorage }
+
+    open func setAccessibilityChildren(_ children: [Any]?) {
+        accessibilityChildrenStorage = children
+        #if os(Windows)
+        if let window, window.contentView === self { NSWindow.platform?.accessibilityDidChange(in: window) }
+        #endif
+    }
+
     // MARK: NSDraggingDestination
 
     /// A drag came over the view: returns what would be done with it (`AppKit.NSDraggingDestination`).
@@ -187,6 +200,7 @@ open class NSView: NSResponder {
     var attachedGestureRecognizers: [NSGestureRecognizer] = []
     /// The pasteboard types the view takes as drops (`AppKit.NSView.registeredDraggedTypes`).
     public internal(set) var registeredDraggedTypes: [NSPasteboard.PasteboardType] = []
+    var accessibilityChildrenStorage: [Any]?
     #endif
 
     public typealias ToolTipTag = Int
@@ -348,6 +362,18 @@ open class NSView: NSResponder {
     open func convert(_ point: NSPoint, to view: NSView?) -> NSPoint {
         guard let view else { return NSPoint(x: point.x + frameInWindow.minX, y: point.y + frameInWindow.minY) }
         return view.convert(point, from: self)
+    }
+
+    /// Where `rect` of `view` is in this view. With `nil`, `rect` is where the window draws it
+    /// (`AppKit.NSView.convert(_:from:)`).
+    open func convert(_ rect: NSRect, from view: NSView?) -> NSRect {
+        NSRect(origin: convert(rect.origin, from: view), size: rect.size)
+    }
+
+    /// Where `rect` of this view is in `view`. With `nil`, it is where the window draws it
+    /// (`AppKit.NSView.convert(_:to:)`).
+    open func convert(_ rect: NSRect, to view: NSView?) -> NSRect {
+        NSRect(origin: convert(rect.origin, to: view), size: rect.size)
     }
 
     // MARK: Layout

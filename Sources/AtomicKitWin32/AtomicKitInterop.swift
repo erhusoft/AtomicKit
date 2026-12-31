@@ -79,18 +79,19 @@ import CAtomicKitWin
 }
 
 // ── El puente de UI Automation ──────────────────────────────────────────────
-@MainActor public final class WindowsUIA {
-    public static let shared = WindowsUIA()
+@MainActor package final class WindowsUIA {
+    package static let shared = WindowsUIA()
 
     /// Puts the tree of accessibility of a window up to date (UIA reads it from its own threads).
-    public func setTree(hwnd: UInt, nodes: [AtkUiaNode]) {
+    package func setTree(hwnd: UInt, nodes: [AtkUiaNode]) {
         atkwin_uia_attach(UnsafeMutableRawPointer(bitPattern: hwnd))
         nodes.withUnsafeBufferPointer { buffer in
             atkwin_uia_set_tree(UnsafeMutableRawPointer(bitPattern: hwnd), buffer.baseAddress, Int32(nodes.count))
         }
     }
 
-    public func detach(hwnd: UInt) {
+    package func detach(hwnd: UInt) {
+        Win32Accessibility.trees[hwnd] = nil
         atkwin_uia_detach(UnsafeMutableRawPointer(bitPattern: hwnd))
     }
 }

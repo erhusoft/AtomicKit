@@ -5,6 +5,7 @@
 import AtomicKitPortable
 import Foundation
 import AtomicGraphics
+import CAtomicKitWin
 import WinSDK
 
 extension NSWindow {
@@ -410,15 +411,15 @@ extension NSWindow {
 
         case UINT(0x003D) /* WM_GETOBJECT */:
             // UI Automation asks for the provider of the window, if there is one.
-            if let handler = NSWindowInterop.uiaGetObject {
-                let result = handler(hwnd, Int64(wParam), Int64(lParam))
+            if Win32Accessibility.trees[UInt(bitPattern: hwnd)] != nil {
+                let result = atkwin_uia_getobject(UnsafeMutableRawPointer(hwnd), Int64(wParam), Int64(lParam))
                 if result != 0 { return LRESULT(truncatingIfNeeded: result) }
             }
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
 
         case UINT(0x81A1) /* ATKWIN_UIA_INVOKE */:
             // UIA invoked the button with the id in wParam: the views run what it does.
-            NSWindowInterop.uiaInvoke?(hwnd, Int(clamping: Int64(bitPattern: wParam)))
+            Win32Accessibility.press(hwnd: UInt(bitPattern: hwnd), id: Int(clamping: Int64(bitPattern: wParam)))
             return 0
 
         case UINT(WM_ACTIVATE):

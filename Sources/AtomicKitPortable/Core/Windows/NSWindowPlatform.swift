@@ -34,6 +34,8 @@ package protocol NSWindowPlatform {
     func draggedTypesDidChange(in window: NSWindow)
     /// Runs a drag that began in a view of the window.
     func beginDraggingSession(_ session: NSDraggingSession, in window: NSWindow)
+    /// The elements of accessibility of the content of the window changed.
+    func accessibilityDidChange(in window: NSWindow)
     /// The look changed: the toolbar takes it.
     func toolbarAppearanceDidChange(in window: NSWindow)
     /// The window closes: its sheets and popovers let go of it.
