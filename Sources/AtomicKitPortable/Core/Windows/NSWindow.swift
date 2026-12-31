@@ -50,6 +50,8 @@ open class NSWindow: NSResponder {
     private var _isMovableByWindowBackground: Bool = false
     private var _isReleasedWhenClosed: Bool = true
     private var _toolbar: NSToolbar?
+    /// The titlebar accessory view controllers, in order (`titlebarAccessoryViewControllers`).
+    package var titlebarAccessoryStorage: [AnyObject] = []
 
     // Pending AppKit members: storage so that what an app writes can be read back.
     package weak var pendingDelegate: (any NSWindowDelegate)?
@@ -305,6 +307,13 @@ open class NSWindow: NSResponder {
             }
             #elseif os(Windows)
             if changed {
+                newValue?.window = self
+                // As in AppKit, a toolbar that goes into a window takes the items its delegate gives first.
+                if let newValue, newValue.items.isEmpty, let delegate = newValue.delegate {
+                    for (index, id) in delegate.toolbarDefaultItemIdentifiers(newValue).enumerated() {
+                        newValue.insertItem(withItemIdentifier: id, at: index)
+                    }
+                }
                 NSWindow.platform?.placeContent(of: self)
                 NSWindow.platform?.toolbarItemsDidChange(in: self)
             }

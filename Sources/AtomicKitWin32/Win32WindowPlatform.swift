@@ -14,6 +14,7 @@ package final class Win32WindowPlatform: NSWindowPlatform {
     package func ensureNativeWindow(for window: NSWindow) { window.ensureNativeWindow() }
     package func placeContent(of window: NSWindow) { window.placeContent() }
     package func toolbarItemsDidChange(in window: NSWindow) { window.toolbarItemsDidChange() }
+    package func titlebarAccessoriesDidChange(in window: NSWindow) { window.toolbarAccessoryViews = window.bottomTitlebarAccessoryViews }
     package func toolbarAppearanceDidChange(in window: NSWindow) { window.toolbarAppearanceDidChange() }
 
     package func windowWillClose(_ window: NSWindow) {

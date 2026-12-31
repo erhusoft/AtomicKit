@@ -117,7 +117,17 @@ open class NSToolbar {
 
     /// The items kept in the middle of the window while there is room.
     public var centeredItemIdentifiers: Set<NSToolbarItem.Identifier> = [] {
-        didSet { if centeredItemIdentifiers != oldValue { syncNativeSettings() } }
+        didSet { if centeredItemIdentifiers != oldValue { syncNativeSettings(); itemsDidChange() } }
+    }
+
+    /// The window that shows the toolbar.
+    package weak var window: NSWindow?
+
+    /// The window places and draws the items again, as AppKit does when they change.
+    private func itemsDidChange() {
+        #if os(Windows)
+        if let window, window.toolbar === self { NSWindow.platform?.toolbarItemsDidChange(in: window) }
+        #endif
     }
 
     /// The items there are, which the user may have changed.
@@ -153,6 +163,7 @@ open class NSToolbar {
         #endif
         if let item = resolveItem(for: itemIdentifier, willBeInserted: true) {
             ownItems.insert(item, at: clampedIndex)
+            itemsDidChange()
         }
     }
 
@@ -168,6 +179,7 @@ open class NSToolbar {
         #endif
         guard items.indices.contains(index) else { return }
         ownItems.remove(at: index)
+        itemsDidChange()
     }
 
     /// Attaches this toolbar to an `AtomicKit.NSWindow` (headless or cross-platform).

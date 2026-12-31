@@ -60,6 +60,9 @@ import WinSDK
     func layout(_ window: NSWindow) {
         placed = []
         texts = []
+        // The separators follow the dividers of the split view they track, as in AppKit, or those the window was told of.
+        let tracked = window.toolbar?.items.lazy.compactMap { ($0 as? NSTrackingSeparatorToolbarItem)?.splitView as? NSSplitView }.first
+        let dividers = tracked?.dividersInWindow ?? self.dividers
         guard window.showsToolbar || window.isTitlebarOverContent else { return }
         let width = window.frame.size.width
         let barH = window.effectiveToolbarHeight
@@ -287,7 +290,7 @@ import WinSDK
 extension NSWindow {
     /// Where the dividers of the split view under the toolbar are, from the left of the window: the separators of the
     /// toolbar follow them, as `NSTrackingSeparatorToolbarItem` follows a split view on the Mac.
-    public var toolbarDividers: [Double] {
+    package var toolbarDividers: [Double] {
         get { toolbarLayout.dividers }
         set {
             guard newValue != toolbarLayout.dividers else { return }
@@ -297,12 +300,12 @@ extension NSWindow {
     }
 
     /// The items of the toolbar, or their sizes, changed: it is placed and drawn again.
-    public func toolbarItemsDidChange() {
+    package func toolbarItemsDidChange() {
         if let hwnd { InvalidateRect(hwnd, nil, false) }
     }
 
     /// Accessory views displayed below the toolbar (for `ToolbarItemPlacement.accessoryBar`).
-    public var toolbarAccessoryViews: [NSView] {
+    package var toolbarAccessoryViews: [NSView] {
         get { toolbarLayout.accessoryViews }
         set {
             toolbarLayout.accessoryViews = newValue

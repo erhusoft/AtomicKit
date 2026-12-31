@@ -16,6 +16,8 @@ package protocol NSWindowPlatform {
     func placeContent(of window: NSWindow)
     /// The toolbar, the title or the title bar changed: the window lays its toolbar out again.
     func toolbarItemsDidChange(in window: NSWindow)
+    /// The accessory views of the titlebar changed.
+    func titlebarAccessoriesDidChange(in window: NSWindow)
     /// The look changed: the toolbar takes it.
     func toolbarAppearanceDidChange(in window: NSWindow)
     /// The window closes: its sheets and popovers let go of it.

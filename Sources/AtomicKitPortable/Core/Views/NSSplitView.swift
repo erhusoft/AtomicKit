@@ -88,11 +88,25 @@ open class NSSplitView: NSView {
         super.init(frame: frameRect)
     }
 
-    /// Changes the position of a divider.
+    /// Where each divider was put, along the axis of the split view.
+    private var dividerPositions: [Int: AtomicGraphics.CGFloat] = [:]
+
+    /// Puts a divider at `position`, along the axis of the split view (`AppKit.NSSplitView.setPosition(_:ofDividerAt:)`).
     ///
-    /// - Note: Pending in AtomicKit: Requires pane layout.
+    /// - Note: Pending in AtomicKit: the position is kept, for what follows the dividers (the separators of a toolbar);
+    ///   the panes are not laid out by it yet.
     open func setPosition(_ position: AtomicGraphics.CGFloat, ofDividerAt dividerIndex: Int) {
-        AtomicKitPending.note("NSSplitView.setPosition(_:ofDividerAt:)")
+        dividerPositions[dividerIndex] = position
+    }
+
+    /// Where the dividers there are were put, from the left of the window (from the top, with dividers across). There
+    /// is a divider between each two subviews.
+    package var dividersInWindow: [Double] {
+        (0..<max(0, subviews.count - 1)).compactMap { index in
+            dividerPositions[index].map { position in
+                isVertical ? convert(NSPoint(x: position, y: 0), to: nil).x : convert(NSPoint(x: 0, y: position), to: nil).y
+            }
+        }
     }
 
     /// Draws a divider inside the specified rectangle.
