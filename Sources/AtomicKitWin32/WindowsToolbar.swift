@@ -318,7 +318,7 @@ extension NSWindow {
     var showsToolbar: Bool { hasOwnTitlebar && (toolbar != nil || !toolbarLayout.accessoryViews.isEmpty) }
 
     /// The height of the titlebar / toolbar strip for the current `toolbarStyle`.
-    public var effectiveToolbarHeight: Double {
+    package var effectiveToolbarHeight: Double {
         guard hasOwnTitlebar else { return 0 }
         guard showsToolbar || isTitlebarOverContent else { return Self.titlebarHeight }
         switch toolbarStyle {
@@ -331,8 +331,12 @@ extension NSWindow {
     /// Total top chrome height reserved above `contentView` when `!isTitlebarOverContent`.
     var reservedTopHeight: Double {
         guard reservesTitlebar else { return 0 }
-        let accessories = toolbarLayout.accessoryViews.reduce(0.0) { $0 + max(24.0, $1.frame.size.height) }
-        return effectiveToolbarHeight + accessories
+        return effectiveToolbarHeight + accessoriesHeight
+    }
+
+    /// The height of the bars under the toolbar.
+    var accessoriesHeight: Double {
+        toolbarLayout.accessoryViews.reduce(0.0) { $0 + max(24.0, $1.frame.size.height) }
     }
 
     /// Left X coordinate of the first (close) traffic light circle.

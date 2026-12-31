@@ -17,6 +17,8 @@ package final class Win32WindowBackend: WindowBackend {
 
     package var hostsNativeWindow: Bool { true }
 
+    package var windowNumber: Int { window.hwnd.map { Int(bitPattern: $0) } ?? 0 }
+
     package func present() {
         if let hwnd = window.hwnd {
             setLevel(window.level)

@@ -43,18 +43,20 @@ extension NSWindow {
         SetWindowPos(hwnd, insertAfter, 0, 0, 0, 0, UINT(SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE))
     }
 
-    /// Applies SwiftUI `WindowBehaviors` to the native Win32 style flags and custom chrome buttons.
-    public func applyWindowBehaviors(canClose: Bool, canMinimize: Bool, canZoom: Bool, canResize: Bool) {
-        var mask = styleMask
-        if canClose { mask.insert(.closable) } else { mask.remove(.closable) }
-        if canMinimize { mask.insert(.miniaturizable) } else { mask.remove(.miniaturizable) }
-        if canResize { mask.insert(.resizable) } else { mask.remove(.resizable) }
-        styleMask = mask
-        guard let hwnd else { return }
+    /// Whether the window can be made full size with its button: it can be resized and does not say no to full screen.
+    var canZoom: Bool { styleMask.contains(.resizable) && !collectionBehavior.contains(.fullScreenNone) }
+
+    /// Gives the window of the system the buttons and the border of the style mask, for what changed from `old`, and
+    /// lays the content out again when it goes under the title bar or stops doing so.
+    func applyStyle(from old: NSWindowStyleMask) {
+        let changed = old.symmetricDifference(styleMask)
+        if changed.contains(.fullSizeContentView) { placeContent() }
+        guard let hwnd, !isPopoverWindow, !isNonActivatingPanel else { return }
         var style = GetWindowLongPtrW(hwnd, GWL_STYLE)
-        if canMinimize { style |= LONG_PTR(WS_MINIMIZEBOX) } else { style &= ~LONG_PTR(WS_MINIMIZEBOX) }
-        if canZoom && canResize { style |= LONG_PTR(WS_MAXIMIZEBOX) } else { style &= ~LONG_PTR(WS_MAXIMIZEBOX) }
-        if canResize { style |= LONG_PTR(WS_THICKFRAME) } else { style &= ~LONG_PTR(WS_THICKFRAME) }
+        func set(_ flag: Int32, _ on: Bool) { if on { style |= LONG_PTR(flag) } else { style &= ~LONG_PTR(flag) } }
+        if changed.contains(.miniaturizable) { set(WS_MINIMIZEBOX, styleMask.contains(.miniaturizable)) }
+        if changed.contains(.resizable) { set(WS_THICKFRAME, styleMask.contains(.resizable)) }
+        set(WS_MAXIMIZEBOX, canZoom)
         SetWindowLongPtrW(hwnd, GWL_STYLE, style)
         InvalidateRect(hwnd, nil, false)
     }
@@ -853,7 +855,7 @@ extension NSWindow {
         if styleMask.contains(.miniaturizable) {
             dwStyle |= DWORD(WS_MINIMIZEBOX)
         }
-        if styleMask.contains(.resizable) {
+        if canZoom {
             dwStyle |= DWORD(WS_MAXIMIZEBOX)
         }
 

@@ -18,6 +18,12 @@ package protocol NSWindowPlatform {
     func toolbarItemsDidChange(in window: NSWindow)
     /// The accessory views of the titlebar changed.
     func titlebarAccessoriesDidChange(in window: NSWindow)
+    /// The style mask changed from `old`: the window takes its buttons and its frame from it.
+    func styleDidChange(in window: NSWindow, from old: NSWindowStyleMask)
+    /// The collection behavior changed: the window can go full size or not.
+    func collectionBehaviorDidChange(in window: NSWindow)
+    /// The height of the title bar, the toolbar and the bars under it, whether or not the content goes under them.
+    func titlebarHeight(of window: NSWindow) -> Double
     /// The look changed: the toolbar takes it.
     func toolbarAppearanceDidChange(in window: NSWindow)
     /// The window closes: its sheets and popovers let go of it.

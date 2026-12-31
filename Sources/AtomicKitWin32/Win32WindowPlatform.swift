@@ -15,6 +15,11 @@ package final class Win32WindowPlatform: NSWindowPlatform {
     package func placeContent(of window: NSWindow) { window.placeContent() }
     package func toolbarItemsDidChange(in window: NSWindow) { window.toolbarItemsDidChange() }
     package func titlebarAccessoriesDidChange(in window: NSWindow) { window.toolbarAccessoryViews = window.bottomTitlebarAccessoryViews }
+    package func styleDidChange(in window: NSWindow, from old: NSWindowStyleMask) { window.applyStyle(from: old) }
+    package func collectionBehaviorDidChange(in window: NSWindow) { window.applyStyle(from: window.styleMask) }
+    package func titlebarHeight(of window: NSWindow) -> Double {
+        window.hasOwnTitlebar ? window.effectiveToolbarHeight + window.accessoriesHeight : 0
+    }
     package func toolbarAppearanceDidChange(in window: NSWindow) { window.toolbarAppearanceDidChange() }
 
     package func windowWillClose(_ window: NSWindow) {

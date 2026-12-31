@@ -52,6 +52,10 @@ open class NSWindow: NSResponder {
     private var _toolbar: NSToolbar?
     /// The titlebar accessory view controllers, in order (`titlebarAccessoryViewControllers`).
     package var titlebarAccessoryStorage: [AnyObject] = []
+    #if !canImport(AppKit)
+    /// How the window takes part in full screen and the rest (`collectionBehavior`).
+    package var collectionBehaviorStorage = NSWindowCollectionBehavior()
+    #endif
 
     // Pending AppKit members: storage so that what an app writes can be read back.
     package weak var pendingDelegate: (any NSWindowDelegate)?
@@ -169,9 +173,12 @@ open class NSWindow: NSResponder {
             return _styleMask
         }
         set {
+            let old = _styleMask
             _styleMask = newValue
             #if canImport(AppKit)
             nativeAppKitWindow?.styleMask = Self.nativeStyleMask(from: newValue)
+            #elseif os(Windows)
+            if old != newValue { NSWindow.platform?.styleDidChange(in: self, from: old) }
             #endif
         }
     }
@@ -186,9 +193,14 @@ open class NSWindow: NSResponder {
             return _titlebarAppearsTransparent
         }
         set {
+            #if os(Windows)
+            let wasOverContent = isTitlebarOverContent
+            #endif
             _titlebarAppearsTransparent = newValue
             #if canImport(AppKit)
             nativeAppKitWindow?.titlebarAppearsTransparent = newValue
+            #elseif os(Windows)
+            if isTitlebarOverContent != wasOverContent { NSWindow.platform?.placeContent(of: self) }
             #endif
         }
     }
@@ -327,6 +339,11 @@ open class NSWindow: NSResponder {
             let r = native.contentLayoutRect
             return NSRect(x: Double(r.origin.x), y: Double(r.origin.y), width: Double(r.size.width), height: Double(r.size.height))
         }
+        #elseif os(Windows)
+        // The part under the title bar and the toolbar; the views of Windows go down from the top.
+        if let top = NSWindow.platform?.titlebarHeight(of: self), top > 0 {
+            return NSRect(x: 0, y: top, width: frame.size.width, height: max(0, frame.size.height - top))
+        }
         #endif
         return NSRect(origin: .zero, size: frame.size)
     }
@@ -361,10 +378,9 @@ open class NSWindow: NSResponder {
         }
     }
 
-    /// Whether the content goes on under the title bar, which then is only its buttons.
-    public var isTitlebarOverContent = false {
-        didSet { if isTitlebarOverContent != oldValue { NSWindow.platform?.placeContent(of: self) } }
-    }
+    /// Whether the content goes on under the title bar, which then is only its buttons: a window with a full size
+    /// content view and a transparent title bar, as in AppKit.
+    package var isTitlebarOverContent: Bool { _styleMask.contains(.fullSizeContentView) && _titlebarAppearsTransparent }
     #endif
 
     #if canImport(Darwin)

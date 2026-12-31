@@ -9,6 +9,8 @@ import AtomicGraphics
 package protocol WindowBackend: AnyObject {
     /// Whether a window of the system stands behind it. The headless backend of the tests has none.
     var hostsNativeWindow: Bool { get }
+    /// The number of the window of the system, above 0 while there is one (`AppKit.NSWindow.windowNumber`).
+    var windowNumber: Int { get }
     /// Shows the window on screen.
     func present()
     /// Releases the surface and closes the window.
@@ -41,6 +43,7 @@ package protocol WindowBackend: AnyObject {
 
 extension WindowBackend {
     package var hostsNativeWindow: Bool { false }
+    package var windowNumber: Int { 0 }
     package func orderOut() {}
     package var isZoomed: Bool { false }
     package func setLevel(_ level: NSWindow.Level) {}
