@@ -28,7 +28,7 @@ package final class Win32WindowBackend: WindowBackend {
             InvalidateRect(hwnd, nil, false)
             UpdateWindow(hwnd)
         }
-        NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: window)
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: window)
     }
 
     package func close() {

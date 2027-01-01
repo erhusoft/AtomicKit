@@ -13,6 +13,10 @@ extension NSApplication {
         case terminateLater = 2
     }
 
+    /// Whether the app is hidden (`AppKit.NSApplication.isHidden`). An app of Windows is never hidden whole: its windows
+    /// are minimized one by one.
+    public var isHidden: Bool { false }
+
     /// The main document window used for application actions.
     public var mainWindow: NSWindow? {
         get { pendingMainWindow }

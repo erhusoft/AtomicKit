@@ -8,8 +8,8 @@ extension NSWindow {
     public static let didMiniaturizeNotification = Notification.Name("NSWindowDidMiniaturizeNotification")
     /// Posted when a window comes back from being minimized.
     public static let didDeminiaturizeNotification = Notification.Name("NSWindowDidDeminiaturizeNotification")
-    /// Posted when a window is shown or hidden. Not one of AppKit: AtomicKit posts it on Windows.
-    public static let didChangeVisibilityNotification = Notification.Name("NSWindowDidChangeVisibilityNotification")
+    /// Posted when a window is shown or hidden, or covered and uncovered.
+    public static let didChangeOcclusionStateNotification = Notification.Name("NSWindowDidChangeOcclusionStateNotification")
 
     /// Posted when a window becomes the key window.
     public static let didBecomeKeyNotification = Notification.Name("NSWindowDidBecomeKeyNotification")

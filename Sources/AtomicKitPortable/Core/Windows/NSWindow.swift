@@ -631,7 +631,7 @@ open class NSWindow: NSResponder {
         #endif
         #if os(Windows)
         // No HWND could be made: the window still says it changed, as it did before.
-        NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: self)
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self)
         #endif
     }
 
@@ -653,7 +653,7 @@ open class NSWindow: NSResponder {
         #endif
         #if os(Windows)
         backend?.orderOut()
-        NotificationCenter.default.post(name: NSWindow.didChangeVisibilityNotification, object: self)
+        NotificationCenter.default.post(name: NSWindow.didChangeOcclusionStateNotification, object: self)
         #endif
     }
 
