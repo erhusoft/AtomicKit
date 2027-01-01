@@ -1,5 +1,8 @@
 import Testing
+import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 import AtomicGraphics
 
 /// Behaviour of the headless window backend: the window forwards its surface operations to the backend and does not
@@ -10,12 +13,12 @@ struct HeadlessBackendTests {
     private func makeWindow(
         width: Double = 480,
         height: Double = 320
-    ) -> (AtomicKit.NSWindow, AtomicKit.HeadlessWindowBackend) {
-        let window = AtomicKit.NSWindow(
+    ) -> (AtomicKitPortable.NSWindow, AtomicKitPortable.HeadlessWindowBackend) {
+        let window = AtomicKitPortable.NSWindow(
             contentRect: AtomicGraphics.CGRect(x: 100, y: 100, width: width, height: height),
             styleMask: [.titled, .closable, .resizable, .miniaturizable]
         )
-        let backend = AtomicKit.HeadlessWindowBackend()
+        let backend = AtomicKitPortable.HeadlessWindowBackend()
         window.backend = backend
         return (window, backend)
     }
@@ -60,7 +63,7 @@ struct HeadlessBackendTests {
             .zoom,
             .close,
         ])
-        #expect(!AtomicKit.NSApplication.shared.windows.contains { $0 === window })
+        #expect(!AtomicKitPortable.NSApplication.shared.windows.contains { $0 === window })
     }
 
     @Test

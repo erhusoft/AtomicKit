@@ -1,6 +1,9 @@
 import Foundation
 import Testing
+import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 #if os(Windows)
 import WinSDK
 @testable import AtomicKitWin32

@@ -1,6 +1,9 @@
 import Foundation
 import Testing
+import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 import AtomicGraphics
 #if canImport(UniformTypeIdentifiers)
 import UniformTypeIdentifiers
@@ -10,13 +13,13 @@ import AppKit
 #endif
 
 @MainActor
-private final class SampleViewController: AtomicKit.NSViewController {
+private final class SampleViewController: AtomicKitPortable.NSViewController {
     var loadCount = 0
     var didLoadCount = 0
 
     override func loadView() {
         loadCount += 1
-        view = AtomicKit.NSView(frame: AtomicGraphics.CGRect(x: 0, y: 0, width: 200, height: 120))
+        view = AtomicKitPortable.NSView(frame: AtomicGraphics.CGRect(x: 0, y: 0, width: 200, height: 120))
     }
 
     override func viewDidLoad() {
@@ -25,14 +28,14 @@ private final class SampleViewController: AtomicKit.NSViewController {
 }
 
 @MainActor
-private final class SampleToolTipOwner: AtomicKit.NSViewToolTipOwner {
+private final class SampleToolTipOwner: AtomicKitPortable.NSViewToolTipOwner {
     let text: String
     init(_ text: String) { self.text = text }
 
     func view(
-        _ view: AtomicKit.NSView,
-        stringForToolTip tag: AtomicKit.NSView.ToolTipTag,
-        point: AtomicKit.NSPoint,
+        _ view: AtomicKitPortable.NSView,
+        stringForToolTip tag: AtomicKitPortable.NSView.ToolTipTag,
+        point: AtomicKitPortable.NSPoint,
         userData data: UnsafeMutableRawPointer?
     ) -> String {
         text
@@ -40,7 +43,7 @@ private final class SampleToolTipOwner: AtomicKit.NSViewToolTipOwner {
 }
 
 @MainActor
-private final class SampleTextInputClient: AtomicKit.NSTextInputClient {
+private final class SampleTextInputClient: AtomicKitPortable.NSTextInputClient {
     var inserted = ""
     var marked = ""
 
@@ -59,8 +62,8 @@ private final class SampleTextInputClient: AtomicKit.NSTextInputClient {
     func selectedRange() -> NSRange { NSRange(location: NSNotFound, length: 0) }
     func attributedSubstring(forProposedRange range: NSRange, actualRange: NSRangePointer?) -> NSAttributedString? { nil }
     func validAttributesForMarkedText() -> [NSAttributedString.Key] { [] }
-    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> AtomicKit.NSRect { .zero }
-    func characterIndex(for point: AtomicKit.NSPoint) -> Int { NSNotFound }
+    func firstRect(forCharacterRange range: NSRange, actualRange: NSRangePointer?) -> AtomicKitPortable.NSRect { .zero }
+    func characterIndex(for point: AtomicKitPortable.NSPoint) -> Int { NSNotFound }
 }
 
 @MainActor
@@ -68,32 +71,32 @@ private final class SampleTextInputClient: AtomicKit.NSTextInputClient {
 struct HostingAndServicesTests {
     @Test
     func cursorTracksCurrentStyleInHeadlessMode() {
-        let previousHeadless = AtomicKit.NSCursor.isHeadless
-        AtomicKit.NSCursor.isHeadless = true
+        let previousHeadless = AtomicKitPortable.NSCursor.isHeadless
+        AtomicKitPortable.NSCursor.isHeadless = true
         defer {
-            AtomicKit.NSCursor.arrow.set()
-            AtomicKit.NSCursor.isHeadless = previousHeadless
+            AtomicKitPortable.NSCursor.arrow.set()
+            AtomicKitPortable.NSCursor.isHeadless = previousHeadless
         }
 
-        AtomicKit.NSCursor.iBeam.set()
-        #expect(AtomicKit.NSCursor.current.style == .iBeam)
+        AtomicKitPortable.NSCursor.iBeam.set()
+        #expect(AtomicKitPortable.NSCursor.current.style == .iBeam)
 
-        AtomicKit.NSCursor.resizeLeftRight.set()
-        #expect(AtomicKit.NSCursor.current.style == .resizeLeftRight)
+        AtomicKitPortable.NSCursor.resizeLeftRight.set()
+        #expect(AtomicKitPortable.NSCursor.current.style == .resizeLeftRight)
 
-        AtomicKit.NSCursor.pointingHand.set()
-        #expect(AtomicKit.NSCursor.current.style == .pointingHand)
+        AtomicKitPortable.NSCursor.pointingHand.set()
+        #expect(AtomicKitPortable.NSCursor.current.style == .pointingHand)
 
         #if canImport(AppKit)
-        #expect(AtomicKit.NSCursor.openHand.nativeCursor == AppKit.NSCursor.openHand)
-        #expect(AtomicKit.NSCursor.closedHand.nativeCursor == AppKit.NSCursor.closedHand)
+        #expect(AtomicKitPortable.NSCursor.openHand.nativeCursor == AppKit.NSCursor.openHand)
+        #expect(AtomicKitPortable.NSCursor.closedHand.nativeCursor == AppKit.NSCursor.closedHand)
         #endif
     }
 
     @Test
     func trackingAreaStoresConfigurationAndBridgesToNative() {
         let owner = NSObject()
-        let area = AtomicKit.NSTrackingArea(
+        let area = AtomicKitPortable.NSTrackingArea(
             rect: AtomicGraphics.CGRect(x: 4, y: 8, width: 100, height: 50),
             options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
             owner: owner
@@ -112,8 +115,8 @@ struct HostingAndServicesTests {
 
     @Test
     func appearanceMatchesNamesAndBridgesToNative() throws {
-        let darkOpt = AtomicKit.NSAppearance(named: .darkAqua)
-        let lightOpt = AtomicKit.NSAppearance(named: .aqua)
+        let darkOpt = AtomicKitPortable.NSAppearance(named: .darkAqua)
+        let lightOpt = AtomicKitPortable.NSAppearance(named: .aqua)
         let dark = try #require(darkOpt)
         let light = try #require(lightOpt)
         #expect(dark.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua)
@@ -123,7 +126,7 @@ struct HostingAndServicesTests {
         #if canImport(AppKit)
         let nativeDark = try #require(dark.nativeAppearance)
         #expect(nativeDark.name == .darkAqua)
-        let roundTrippedOpt = AtomicKit.NSAppearance(native: nativeDark)
+        let roundTrippedOpt = AtomicKitPortable.NSAppearance(native: nativeDark)
         let roundTripped = try #require(roundTrippedOpt)
         #expect(roundTripped == dark)
         #endif
@@ -147,7 +150,7 @@ struct HostingAndServicesTests {
     @Test
     func toolTipOwnerAndTextInputClientProtocolsWork() {
         let owner = SampleToolTipOwner("Save changes")
-        let view = AtomicKit.NSView(frame: .zero)
+        let view = AtomicKitPortable.NSView(frame: .zero)
         #expect(owner.view(view, stringForToolTip: 1, point: .zero, userData: nil) == "Save changes")
 
         let client = SampleTextInputClient()
@@ -161,7 +164,7 @@ struct HostingAndServicesTests {
 
     @Test
     func headlessSaveAndOpenPanelsCompleteWithConfiguredResponse() {
-        let save = AtomicKit.NSSavePanel(headless: true)
+        let save = AtomicKitPortable.NSSavePanel(headless: true)
         save.nameFieldStringValue = "report.txt"
         save.url = URL(fileURLWithPath: "/tmp/report.txt")
         save.headlessResponse = .OK
@@ -170,19 +173,19 @@ struct HostingAndServicesTests {
         #expect(save.allowedContentTypeIdentifiers == [UTType.plainText.identifier])
         #endif
 
-        var saveResult: AtomicKit.NSApplication.ModalResponse?
+        var saveResult: AtomicKitPortable.NSApplication.ModalResponse?
         save.begin { saveResult = $0 }
         #expect(saveResult == .OK)
         #expect(save.url?.lastPathComponent == "report.txt")
 
-        let open = AtomicKit.NSOpenPanel(headless: true)
+        let open = AtomicKitPortable.NSOpenPanel(headless: true)
         open.allowsMultipleSelection = true
         open.canChooseFiles = true
         open.canChooseDirectories = true
         open.urls = [URL(fileURLWithPath: "/tmp/a.txt"), URL(fileURLWithPath: "/tmp/b.txt")]
         open.headlessResponse = .OK
 
-        var openResult: AtomicKit.NSApplication.ModalResponse?
+        var openResult: AtomicKitPortable.NSApplication.ModalResponse?
         open.beginModalOrSheetForKeyWindow { openResult = $0 }
         #expect(openResult == .OK)
         #expect(open.urls.count == 2)
@@ -190,7 +193,7 @@ struct HostingAndServicesTests {
 
     @Test
     func headlessWorkspaceRecordsOpenedURLs() throws {
-        let workspace = AtomicKit.NSWorkspace.shared
+        let workspace = AtomicKitPortable.NSWorkspace.shared
         let previousHeadless = workspace.isHeadless
         workspace.isHeadless = true
         workspace.resetOpenedURLs()

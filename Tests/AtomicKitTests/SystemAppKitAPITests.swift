@@ -2,7 +2,9 @@
 import Testing
 import WinSDK
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 import AtomicKitWin32
 
 /// What the views ask of the system goes through the API of AppKit: the keys held down with `NSEvent.modifierFlags`,

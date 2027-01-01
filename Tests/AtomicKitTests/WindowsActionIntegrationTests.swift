@@ -2,7 +2,9 @@
 import Testing
 import Dispatch
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 
 @MainActor
 struct WindowsActionIntegrationTests {

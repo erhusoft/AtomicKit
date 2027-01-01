@@ -1,6 +1,8 @@
 import Testing
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 
 @MainActor
 struct ActionDispatcherTests {

@@ -1,15 +1,18 @@
 import Foundation
 import Testing
+import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 import AtomicGraphics
 
 @MainActor
-private final class SampleDraggingInfo: AtomicKit.NSDraggingInfo {
+private final class SampleDraggingInfo: AtomicKitPortable.NSDraggingInfo {
     let draggingSequenceNumber: Int
-    let draggingLocation: AtomicKit.NSPoint
-    let draggingPasteboard: AtomicKit.NSPasteboard
+    let draggingLocation: AtomicKitPortable.NSPoint
+    let draggingPasteboard: AtomicKitPortable.NSPasteboard
 
-    init(sequence: Int, location: AtomicKit.NSPoint, pasteboard: AtomicKit.NSPasteboard) {
+    init(sequence: Int, location: AtomicKitPortable.NSPoint, pasteboard: AtomicKitPortable.NSPasteboard) {
         self.draggingSequenceNumber = sequence
         self.draggingLocation = location
         self.draggingPasteboard = pasteboard
@@ -21,16 +24,16 @@ private final class SampleDraggingInfo: AtomicKit.NSDraggingInfo {
 struct StatusBarPopoverAndDragTests {
     @Test
     func headlessStatusBarAndPopoverManageLifecycle() {
-        let bar = AtomicKit.NSStatusBar(headless: true)
-        let item = bar.statusItem(withLength: AtomicKit.NSStatusItem.variableLength)
+        let bar = AtomicKitPortable.NSStatusBar(headless: true)
+        let item = bar.statusItem(withLength: AtomicKitPortable.NSStatusItem.variableLength)
         item.configureButton(title: "Sync", systemImage: "star.fill")
         #expect(bar.items.count == 1)
         #expect(item.button?.image != nil)
 
-        let popover = AtomicKit.NSPopover(headless: true)
+        let popover = AtomicKitPortable.NSPopover(headless: true)
         popover.behavior = .transient
         popover.contentSize = AtomicGraphics.CGSize(width: 220, height: 140)
-        popover.contentViewController = AtomicKit.NSViewController()
+        popover.contentViewController = AtomicKitPortable.NSViewController()
 
         var toggled = 0
         item.onAction = {
@@ -57,18 +60,18 @@ struct StatusBarPopoverAndDragTests {
 
     @Test
     func dragOperationAndPasteboardItemsCarryPayloads() {
-        let op: AtomicKit.NSDragOperation = [.copy, .move]
+        let op: AtomicKitPortable.NSDragOperation = [.copy, .move]
         #expect(op.contains(.copy))
         #expect(op.contains(.move))
         #expect(!op.contains(.delete))
 
-        let item = AtomicKit.NSPasteboardItem()
+        let item = AtomicKitPortable.NSPasteboardItem()
         let payload = Data("hello".utf8)
         #expect(item.setData(payload, forType: .string))
         #expect(item.types == [.string])
         #expect(item.data(forType: .string) == payload)
 
-        let board = AtomicKit.NSPasteboard()
+        let board = AtomicKitPortable.NSPasteboard()
         board.writeItems([item])
         let info = SampleDraggingInfo(
             sequence: 7,

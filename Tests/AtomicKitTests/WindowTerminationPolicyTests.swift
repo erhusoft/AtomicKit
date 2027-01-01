@@ -1,5 +1,8 @@
 import Testing
+import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 
 @MainActor private final class TerminationDelegate: NSApplicationDelegate {
     var answer = false

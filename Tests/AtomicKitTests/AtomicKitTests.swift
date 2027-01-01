@@ -1,6 +1,9 @@
 import Testing
 import Foundation
+import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 import AtomicGraphics
 #if os(Windows)
 import WinSDK
@@ -26,7 +29,7 @@ struct AtomicKitTests {
         #expect(rect.origin.x == 0)
         #expect(rect.size.width == 800)
 
-        let color = AtomicKit.NSColor.controlAccentColor
+        let color = AtomicKitPortable.NSColor.controlAccentColor
         #expect(color.cgColor.alpha == 1.0)
     }
 
@@ -61,7 +64,7 @@ struct AtomicKitTests {
     @Test
     @MainActor
     func testWindowRenderTargetLifecycle() {
-        let window = AtomicKit.NSWindow(contentRect: NSRect(x: 100, y: 100, width: 640, height: 480))
+        let window = AtomicKitPortable.NSWindow(contentRect: NSRect(x: 100, y: 100, width: 640, height: 480))
         let target = D2DVirtualRenderTarget(size: CGSize(width: 640, height: 480))
         window.renderTarget = target
         #expect(window.renderTarget != nil)
@@ -76,7 +79,7 @@ struct AtomicKitTests {
     @Test
     @MainActor
     func testWindowWithDirect2DNativeRenderTarget() {
-        let window = AtomicKit.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 800, height: 600))
+        let window = AtomicKitPortable.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 800, height: 600))
 
         #if os(Windows)
         if let hwnd = window.hwnd {
@@ -100,7 +103,7 @@ struct AtomicKitTests {
     @MainActor
     func testWindowMaximizeAndRestoreCycle() {
         #if os(Windows)
-        let window = AtomicKit.NSWindow(
+        let window = AtomicKitPortable.NSWindow(
             contentRect: NSRect(x: 100, y: 100, width: 800, height: 600),
             styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView]
         )
@@ -161,7 +164,7 @@ struct AtomicKitTests {
     @Test
     @MainActor
     func testWindowMoveTo() {
-        let window = AtomicKit.NSWindow(contentRect: NSRect(x: 100, y: 100, width: 800, height: 600))
+        let window = AtomicKitPortable.NSWindow(contentRect: NSRect(x: 100, y: 100, width: 800, height: 600))
         let originalOrigin = window.frame.origin
 
         // move(to:) no debe crashear cuando no hay MacWindowBridge configurado
@@ -187,46 +190,46 @@ struct AtomicKitTests {
     @Test
     @MainActor
     func testKeyWindowTracking() {
-        let w1 = AtomicKit.NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200))
-        let w2 = AtomicKit.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 300, height: 200))
+        let w1 = AtomicKitPortable.NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200))
+        let w2 = AtomicKitPortable.NSWindow(contentRect: NSRect(x: 50, y: 50, width: 300, height: 200))
 
         #expect(!w1.isKeyWindow)
         #expect(!w2.isKeyWindow)
 
         w1.isVisible = true
         w1.makeKey()
-        #expect(AtomicKit.NSApplication.shared.keyWindow === w1)
+        #expect(AtomicKitPortable.NSApplication.shared.keyWindow === w1)
         #expect(w1.isKeyWindow)
         #expect(!w2.isKeyWindow)
 
         w2.isVisible = true
         w2.makeKey()
-        #expect(AtomicKit.NSApplication.shared.keyWindow === w2)
+        #expect(AtomicKitPortable.NSApplication.shared.keyWindow === w2)
         #expect(!w1.isKeyWindow)
         #expect(w2.isKeyWindow)
 
         w2.orderOut(nil)
-        #expect(AtomicKit.NSApplication.shared.keyWindow === w1)
+        #expect(AtomicKitPortable.NSApplication.shared.keyWindow === w1)
         #expect(w1.isKeyWindow)
 
         w1.orderOut(nil)
-        #expect(AtomicKit.NSApplication.shared.keyWindow == nil)
+        #expect(AtomicKitPortable.NSApplication.shared.keyWindow == nil)
     }
 
     @Test
     @MainActor
     func testWindowCloseCleansApplicationWindowsAndKeyWindow() {
-        let window = AtomicKit.NSWindow(contentRect: NSRect(x: 10, y: 10, width: 320, height: 240))
+        let window = AtomicKitPortable.NSWindow(contentRect: NSRect(x: 10, y: 10, width: 320, height: 240))
         window.isVisible = true
         window.makeKey()
-        #expect(AtomicKit.NSApplication.shared.windows.contains(where: { $0 === window }))
-        #expect(AtomicKit.NSApplication.shared.keyWindow === window)
+        #expect(AtomicKitPortable.NSApplication.shared.windows.contains(where: { $0 === window }))
+        #expect(AtomicKitPortable.NSApplication.shared.keyWindow === window)
 
         window.close()
         #expect(!window.isVisible)
         #expect(!window.isKeyWindow)
-        #expect(AtomicKit.NSApplication.shared.keyWindow !== window)
-        #expect(!AtomicKit.NSApplication.shared.windows.contains(where: { $0 === window }))
+        #expect(AtomicKitPortable.NSApplication.shared.keyWindow !== window)
+        #expect(!AtomicKitPortable.NSApplication.shared.windows.contains(where: { $0 === window }))
 
         // Llamar a close() una segunda vez debe ser seguro (idempotente).
         window.close()
@@ -236,7 +239,7 @@ struct AtomicKitTests {
     @Test
     @MainActor
     func testWindowResizeAndMinSizeConstraints() {
-        let window = AtomicKit.NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let window = AtomicKitPortable.NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400))
         window.minSize = NSSize(width: 240, height: 180)
         window.maxSize = NSSize(width: 1200, height: 900)
 
@@ -260,7 +263,7 @@ struct AtomicKitTests {
     func testNSPasteboardAndMIMETypes() {
         #if !canImport(Darwin) || STANDALONE
         // On Windows the general pasteboard goes to the clipboard, through the backend that went in when the tests loaded.
-        let pboard = AtomicKit.NSPasteboard.general
+        let pboard = AtomicKitPortable.NSPasteboard.general
         pboard.clearContents()
 
         let testString = "SwiftUI Multiplatform Pasteboard"
@@ -271,7 +274,7 @@ struct AtomicKitTests {
         #expect(readBack == testString)
 
         let customData = Data([0xDE, 0xAD, 0xBE, 0xEF])
-        let pngType = AtomicKit.NSPasteboard.PasteboardType.png
+        let pngType = AtomicKitPortable.NSPasteboard.PasteboardType.png
         pboard.setData(customData, forType: pngType)
         #expect(pboard.data(forType: pngType) == customData)
         #endif
@@ -280,7 +283,7 @@ struct AtomicKitTests {
     @Test
     func testPasteboardItemDecodesStoredStrings() {
         let text = "Texto con acentos: edición"
-        let item = AtomicKit.NSPasteboardItem(dataByType: [
+        let item = AtomicKitPortable.NSPasteboardItem(dataByType: [
             .string: Data(text.utf8),
             .html: Data([0xff]),
         ])
@@ -293,7 +296,7 @@ struct AtomicKitTests {
     @Test
     func testNSMenuAndMenuItems() {
         #if !canImport(Darwin) || STANDALONE
-        let menu = AtomicKit.NSMenu(title: "Contextual")
+        let menu = AtomicKitPortable.NSMenu(title: "Contextual")
         var actionExecuted = false
 
         let item = menu.addItem(withTitle: "Copiar") {
@@ -310,9 +313,9 @@ struct AtomicKitTests {
     @Test @MainActor
     func testAccessibilityElementStructure() {
         #if !canImport(AppKit)
-        let element = AtomicKit.NSAccessibilityElement.element(
+        let element = AtomicKitPortable.NSAccessibilityElement.element(
             withRole: .button, frame: NSRect(x: 10, y: 10, width: 100, height: 30), label: "Incrementar", parent: nil
-        ) as! AtomicKit.NSAccessibilityElement
+        ) as! AtomicKitPortable.NSAccessibilityElement
         element.setAccessibilityValue("Activo")
 
         #expect(element.accessibilityRole() == .button)

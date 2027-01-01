@@ -3,7 +3,9 @@ import Testing
 import struct Foundation.Data
 import struct Foundation.URL
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 #if os(Windows)
 import WinSDK
 @testable import AtomicKitWin32

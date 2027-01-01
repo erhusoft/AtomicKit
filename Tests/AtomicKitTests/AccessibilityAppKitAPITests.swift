@@ -1,7 +1,9 @@
 #if !canImport(AppKit)
 import Testing
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 #if os(Windows)
 @testable import AtomicKitWin32
 #endif

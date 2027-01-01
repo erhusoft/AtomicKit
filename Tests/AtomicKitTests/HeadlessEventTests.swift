@@ -1,7 +1,8 @@
 import Testing
-@testable import AtomicKitPortable
+@_spi(NativeWindowDrag) @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
-@_spi(NativeWindowDrag) import AtomicKit
+#endif
 import AtomicGraphics
 
 /// Event dispatch of `NSWindow.sendEvent(_:)` and the native drag request, checked without any native window.

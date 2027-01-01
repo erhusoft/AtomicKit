@@ -3,7 +3,9 @@ import Testing
 import WinSDK
 import AtomicGraphics
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 
 /// Whether the process has a desktop of its own: in a session of services its window station is a service one.
 enum Desktop {

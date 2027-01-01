@@ -1,6 +1,8 @@
 import Testing
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 import AtomicGraphics
 
 /// The pure part of `NSWindow.hitTest`: which chrome region a client point falls in, given the window size and whether

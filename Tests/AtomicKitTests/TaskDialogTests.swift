@@ -2,7 +2,9 @@
 import Testing
 import WinSDK
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 
 /// Clicks in the task dialog from outside its modal loop. The dialog answers the task-dialog messages: the one of
 /// the box of whether to show it again, and the one of the button with the answer. What its children show is kept

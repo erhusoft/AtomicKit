@@ -1,7 +1,9 @@
 #if !canImport(AppKit)
 import Testing
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 
 /// The toolbar of a window works through the API of AppKit: it takes its default items when it goes into the window,
 /// its separators follow a split view, and the bars under it are titlebar accessories.

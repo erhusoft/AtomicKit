@@ -1,7 +1,7 @@
 #if canImport(Darwin)
 import Testing
 import Foundation
-import AtomicKit
+@testable import AtomicKitPortable
 import AtomicGraphics
 import CoreFoundation
 import class CoreGraphics.CGImage
@@ -16,12 +16,12 @@ struct AtomicKitNativeMacTests {
 @MainActor
 func testMacNativeWindowControlLifecycle() {
     let title = "AtomicKitIntegration-\(UUID().uuidString)"
-    let window = AtomicKit.NSWindow(
+    let window = AtomicKitPortable.NSWindow(
         contentRect: NSRect(x: 100, y: 100, width: 480, height: 320),
         styleMask: [.titled, .closable, .resizable, .miniaturizable]
     )
     window.title = title
-    window.contentView = AtomicKit.NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 320))
+    window.contentView = AtomicKitPortable.NSView(frame: NSRect(x: 0, y: 0, width: 480, height: 320))
     defer { window.close() }
 
     window.makeKeyAndOrderFront(nil)

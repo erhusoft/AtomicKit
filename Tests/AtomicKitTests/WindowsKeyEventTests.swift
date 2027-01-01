@@ -2,7 +2,9 @@
 import Testing
 import WinSDK
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 
 /// The keys of Windows reach the views as the keys of the Mac do in AppKit: with the number of the key on a keyboard
 /// of the Mac, the characters AppKit gives it, and Control as Command.

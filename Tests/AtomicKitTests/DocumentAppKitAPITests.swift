@@ -2,7 +2,9 @@
 import Testing
 import Foundation
 @testable import AtomicKitPortable
+#if !canImport(AppKit)
 import AtomicKit
+#endif
 
 /// Documents and undo go through the API of AppKit: a controller says the class of each type and opens, finds and
 /// names documents; a document reads its file, names its windows and closes with the last one; the undo manager of a
@@ -10,7 +12,7 @@ import AtomicKit
 @MainActor @Suite(.serialized) struct DocumentAppKitAPITests {
     private static let text = "public.plain-text"
 
-    @MainActor final class TextDocument: AtomicKit.NSDocument {
+    @MainActor final class TextDocument: AtomicKitPortable.NSDocument {
         var text = ""
         var closed = false
 
@@ -20,10 +22,10 @@ import AtomicKit
         }
 
         override func makeWindowControllers() {
-            let window = AtomicKit.NSWindow(contentRect: AtomicKit.NSRect(x: 0, y: 0, width: 200, height: 100),
+            let window = AtomicKitPortable.NSWindow(contentRect: AtomicKitPortable.NSRect(x: 0, y: 0, width: 200, height: 100),
                                             styleMask: [.titled, .closable], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
-            addWindowController(AtomicKit.NSWindowController(window: window))
+            addWindowController(AtomicKitPortable.NSWindowController(window: window))
         }
 
         override func close() {
@@ -32,7 +34,7 @@ import AtomicKit
         }
     }
 
-    @MainActor final class Controller: AtomicKit.NSDocumentController {
+    @MainActor final class Controller: AtomicKitPortable.NSDocumentController {
         override var defaultType: String? { DocumentAppKitAPITests.text }
         override func documentClass(forType typeName: String) -> AnyClass? {
             typeName == DocumentAppKitAPITests.text ? TextDocument.self : nil
@@ -49,13 +51,13 @@ import AtomicKit
     }
 
     @Test func theSharedControllerIsTheFirstOne() {
-        let shared = AtomicKit.NSDocumentController.shared
-        #expect(AtomicKit.NSDocumentController.shared === shared)
+        let shared = AtomicKitPortable.NSDocumentController.shared
+        #expect(AtomicKitPortable.NSDocumentController.shared === shared)
         #expect(Controller() !== shared || shared is Controller)
     }
 
     @Test func untitledDocumentsAreNumberedWithTheLowestFreeNumber() throws {
-        let shared = AtomicKit.NSDocumentController.shared
+        let shared = AtomicKitPortable.NSDocumentController.shared
         let first = try TextDocument(type: Self.text), second = try TextDocument(type: Self.text)
         shared.addDocument(first)
         #expect(first.displayName == "Untitled")
@@ -89,20 +91,20 @@ import AtomicKit
     }
 
     @Test func aViewUndoesWithItsWindow() {
-        let window = AtomicKit.NSWindow(contentRect: AtomicKit.NSRect(x: 0, y: 0, width: 200, height: 100),
+        let window = AtomicKitPortable.NSWindow(contentRect: AtomicKitPortable.NSRect(x: 0, y: 0, width: 200, height: 100),
                                         styleMask: [.titled], backing: .buffered, defer: true)
-        let view = AtomicKit.NSView(frame: AtomicKit.NSRect(x: 0, y: 0, width: 200, height: 100))
+        let view = AtomicKitPortable.NSView(frame: AtomicKitPortable.NSRect(x: 0, y: 0, width: 200, height: 100))
         window.contentView = view
         let manager = window.undoManager
         #expect(manager != nil)
         #expect(window.undoManager === manager, "the window keeps its own")
         #expect(view.undoManager === manager, "a view asks up the chain")
-        #expect(AtomicKit.NSView(frame: .zero).undoManager == nil, "a view with no window has none")
+        #expect(AtomicKitPortable.NSView(frame: .zero).undoManager == nil, "a view with no window has none")
     }
 
     @Test func theWindowsOfADocumentNameItUndoWithItAndCloseIt() throws {
         let document = try TextDocument(type: Self.text)
-        AtomicKit.NSDocumentController.shared.addDocument(document)
+        AtomicKitPortable.NSDocumentController.shared.addDocument(document)
         document.displayName = "Notes"
         document.makeWindowControllers()
         let controller = try #require(document.windowControllers.first)
@@ -114,7 +116,7 @@ import AtomicKit
         window.close()
         #expect(document.closed, "the last window closes the document")
         #expect(document.windowControllers.isEmpty)
-        #expect(!AtomicKit.NSDocumentController.shared.documents.contains { $0 === document })
+        #expect(!AtomicKitPortable.NSDocumentController.shared.documents.contains { $0 === document })
     }
 }
 #endif

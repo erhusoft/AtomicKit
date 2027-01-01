@@ -2,7 +2,6 @@
 import AppKit
 import Foundation
 import Testing
-@testable import AtomicKitPortable
 import AtomicKit
 
 /// The popover of the system opens on the same side whichever way the view counts its y, and its arrow points at
