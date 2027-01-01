@@ -18,6 +18,7 @@ package enum Win32Backend {
         NSPasteboard.system = Win32Pasteboard()
         NSWindow.platform = Win32WindowPlatform()
         NSScreen.mainScreenProvider = { Win32Screens.main() }
+        CADisplayLink.engine = WindowsDisplayLinkEngine()
         NSApplication.platform = WindowsApplicationPlatform()
         NSPopover.presenter = WindowsPopoverPresenter()
         NSEvent.cursorLocationSource = { WindowsApplicationPlatform.cursorLocation() }

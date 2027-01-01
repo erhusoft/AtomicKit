@@ -14,6 +14,7 @@ let windowsTargets: [Target] = [
             .linkedLibrary("uiautomationcore"),
             .linkedLibrary("user32"),
             .linkedLibrary("gdi32"),
+            .linkedLibrary("dxgi"),
         ]
     ),
     // Lo que el sistema hace en Windows para las clases portables: diálogos, ventanas, menús, el bucle de eventos.

@@ -106,6 +106,15 @@ int32_t atkwin_task_dialog(void* hwndOwner, const uint16_t* heading, const uint1
                            int32_t style, const uint16_t* const* titles, const int32_t* ids, int32_t count,
                            int32_t* verifiedOut);
 
+// ── Vertical blank ─────────────────────────────────────────────────────────
+// Waits for the refreshes of the main screen, for the display links.
+
+// The main output of DXGI, or null when there is none (a remote session). Close it with `atkwin_vblank_close`.
+void* atkwin_vblank_open(void);
+// Waits for the next vertical blank of `output`. Returns 0, or -1 when it cannot (the screens changed: open it again).
+int32_t atkwin_vblank_wait(void* output);
+void atkwin_vblank_close(void* output);
+
 #ifdef __cplusplus
 }
 #endif

@@ -161,3 +161,23 @@ extension NSStatusItem {
     }
 }
 #endif
+
+// MARK: - Display link
+
+#if canImport(AppKit)
+/// Takes the calls of a display link and gives them to a closure.
+@MainActor private final class DisplayLinkTarget: NSObject {
+    let handler: (CADisplayLink) -> Void
+    init(_ handler: @escaping (CADisplayLink) -> Void) { self.handler = handler }
+    @objc func tick(_ link: CADisplayLink) { handler(link) }
+}
+
+extension NSView {
+    /// A display link that calls `handler` at each refresh of the screen of the view: AppKit's
+    /// `displayLink(target:selector:)`, with a closure, as on Windows. Add it to the main run loop for it to fire.
+    public func displayLink(_ handler: @escaping @MainActor (CADisplayLink) -> Void) -> CADisplayLink {
+        // The link keeps its target until it is invalidated.
+        displayLink(target: DisplayLinkTarget(handler), selector: #selector(DisplayLinkTarget.tick(_:)))
+    }
+}
+#endif
