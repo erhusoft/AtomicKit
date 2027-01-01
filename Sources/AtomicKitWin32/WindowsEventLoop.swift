@@ -11,6 +11,7 @@ import WinSDK
 @MainActor enum WindowsEventLoop {
     /// Runs while `isOpen` says so and the app does not quit. `takes` may keep a message for itself.
     static func run(while isOpen: () -> Bool, takes: (MSG) -> Bool = { _ in false }) {
+        _ = precise
         var message = MSG()
         while isOpen() {
             // As many as there are, but the timers have their turn too.
@@ -37,6 +38,11 @@ import WinSDK
             if handle != nil, woke == WAIT_OBJECT_0 { runMainQueue(nil) }
         }
     }
+
+    /// Asks Windows to wake the app to the millisecond while it runs, as AppKit's run loop does on the Mac. Without it
+    /// every wait of the process (this loop, `Task.sleep`, the timers of dispatch, `WM_TIMER`) lasts a whole tick of
+    /// 15.6 ms, and a wait of 16.7 ms lasts 31. Since Windows 11 it is asked for this process only.
+    private static let precise: Void = { timeBeginPeriod(1) }()
 
     /// Runs the timers whose time has come and what is in the queue. Returns when there is something next.
     @discardableResult static func runPending() -> Date? {

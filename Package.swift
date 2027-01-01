@@ -24,7 +24,9 @@ let windowsTargets: [Target] = [
             .product(name: "AtomicGraphics", package: "AtomicGraphics"),
             .product(name: "AtomicText", package: "AtomicText"),
         ],
-        path: "Sources/AtomicKitWin32"
+        path: "Sources/AtomicKitWin32",
+        // timeBeginPeriod, for the event loop.
+        linkerSettings: [.linkedLibrary("winmm")]
     ),
 ]
 let windowsBackend: [Target.Dependency] = ["AtomicKitWin32"]
