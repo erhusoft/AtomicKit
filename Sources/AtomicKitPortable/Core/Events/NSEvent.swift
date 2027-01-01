@@ -158,6 +158,11 @@ public struct NSEventEventTypeMask: OptionSet, Sendable {
     public static let otherMouseDragged = Self(.otherMouseDragged)
 }
 
+extension NSEvent {
+    /// A set of the types of events (`AppKit.NSEvent.EventTypeMask`).
+    public typealias EventTypeMask = NSEventEventTypeMask
+}
+
 /// One hearer of the events that the windows of the app get, started with `NSEvent.addLocalMonitorForEvents`.
 final class NSEventLocalMonitor: @unchecked Sendable {
     let mask: NSEventEventTypeMask
