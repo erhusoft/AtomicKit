@@ -67,6 +67,9 @@ public final class NSApplication {
     public internal(set) var keyWindow: NSWindow?
     /// The event that is being dispatched (`AppKit.NSApplication.currentEvent`).
     public internal(set) var currentEvent: NSEvent?
+    /// The picture of the app that its dialogs show (`AppKit.NSApplication.applicationIconImage`). The icon of the
+    /// executable of Windows is not read yet: there is none until the app gives one.
+    public var applicationIconImage: NSImage?
     /// Whether the app is the one in front (`AppKit.NSApplication.isActive`).
     public package(set) var isActive: Bool = true
     /// The types the app gives to the services of other apps and takes from them. Windows has no Services menu, so

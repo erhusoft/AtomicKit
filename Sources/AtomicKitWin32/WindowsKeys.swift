@@ -5,9 +5,9 @@ import WinSDK
 
 /// What a key of Windows is in an event of AppKit: the number the key has on a keyboard of the Mac, and the characters
 /// AppKit gives it.
-enum WindowsKeys {
+package enum WindowsKeys {
     /// Tells the monitors of the app that a modifier key went down or up, as AppKit does with a `flagsChanged` event.
-    @MainActor static func modifierChanged(_ key: WPARAM) {
+    @MainActor package static func modifierChanged(_ key: WPARAM) {
         switch Int32(truncatingIfNeeded: key) {
         case VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_CAPITAL: break
         default: return

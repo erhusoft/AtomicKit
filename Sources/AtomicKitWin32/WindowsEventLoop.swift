@@ -150,7 +150,8 @@ extension NSCursor {
     private static let maxCachedCursors = 64
 
     /// The cursor of Windows made of the pixels of an image, bounded and destroyed when the image is gone or evicted.
-    static func cursorHandle(of image: NSImage, hotSpot: NSPoint) -> HCURSOR? {
+    /// The hot spot is in points from the top left of the image, as in AppKit; the one of Windows is in pixels.
+    package static func cursorHandle(of image: NSImage, hotSpot: AtomicKitPortable.NSPoint) -> HCURSOR? {
         let key = ObjectIdentifier(image)
         cursorTick &+= 1
         if var kept = handles[key] {
@@ -202,7 +203,11 @@ extension NSCursor {
             DeleteObject(color)
             return nil
         }
-        var icon = ICONINFO(fIcon: WindowsBool(false), xHotspot: UINT(hotSpot.x), yHotspot: UINT(hotSpot.y),
+        let pixelsPerPoint = (x: image.size.width > 0 ? Double(width) / image.size.width : 1,
+                              y: image.size.height > 0 ? Double(height) / image.size.height : 1)
+        let spot = (x: min(max(0, hotSpot.x * pixelsPerPoint.x), Double(width - 1)),
+                    y: min(max(0, hotSpot.y * pixelsPerPoint.y), Double(height - 1)))
+        var icon = ICONINFO(fIcon: WindowsBool(false), xHotspot: UINT(spot.x), yHotspot: UINT(spot.y),
                             hbmMask: mask, hbmColor: color)
         let made = CreateIconIndirect(&icon)
         DeleteObject(mask)
