@@ -19,6 +19,9 @@ extension NSWindow {
 
     /// La altura a la que una ventana flota sobre las demás
     /// (`AppKit.NSWindow.Level`). Sus casos guardan los niveles de AppKit.
+    /// The name under which the frame of a window is kept (`AppKit.NSWindow.FrameAutosaveName`).
+    public typealias FrameAutosaveName = String
+
     public struct Level: RawRepresentable, Equatable, Sendable {
         /// El nivel que AppKit asigna a las ventanas normales.
         public static let normal = Level(rawValue: 0)

@@ -17,7 +17,16 @@ package final class Win32WindowPlatform: NSWindowPlatform {
     package func toolbarItemsDidChange(in window: NSWindow) { window.toolbarItemsDidChange() }
     package func titlebarAccessoriesDidChange(in window: NSWindow) { window.toolbarAccessoryViews = window.bottomTitlebarAccessoryViews }
     package func styleDidChange(in window: NSWindow, from old: NSWindowStyleMask) { window.applyStyle(from: old) }
-    package func collectionBehaviorDidChange(in window: NSWindow) { window.applyStyle(from: window.styleMask) }
+    package func collectionBehaviorDidChange(in window: NSWindow) {
+        // Windows has no spaces of full screen: a window that goes with the others there floats over them, and the main
+        // one stays with the rest.
+        if window.collectionBehavior.contains(.fullScreenAuxiliary) {
+            window.level = .floating
+        } else if window.collectionBehavior.contains(.fullScreenPrimary) {
+            window.level = .normal
+        }
+        window.applyStyle(from: window.styleMask)
+    }
     package func addChildWindow(_ child: NSWindow, to parent: NSWindow) { child.orderFront(ownedBy: parent) }
     package func removeChildWindow(_ child: NSWindow, from parent: NSWindow) {
         if let hwnd = child.hwnd { SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0) }

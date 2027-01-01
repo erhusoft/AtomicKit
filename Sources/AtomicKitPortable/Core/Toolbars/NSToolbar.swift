@@ -110,6 +110,10 @@ open class NSToolbar {
         didSet { syncNativeSettings() }
     }
 
+    /// Whether the user may choose what the items show, their icon, their title or both
+    /// (`AppKit.NSToolbar.allowsDisplayModeCustomization`).
+    public var allowsDisplayModeCustomization: Bool = true
+
     /// Whether what the user changes is kept for the next time.
     public var autosavesConfiguration: Bool = false {
         didSet { syncNativeSettings() }

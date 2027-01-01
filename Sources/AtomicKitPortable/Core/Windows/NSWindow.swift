@@ -281,6 +281,21 @@ open class NSWindow: NSResponder {
         }
     }
 
+    /// Whether the system brings the window back the next time the app starts (`AppKit.NSWindow.isRestorable`). Windows
+    /// brings none back: it is kept for the app to read.
+    public var isRestorable = true
+
+    /// The name under which the frame of the window is kept between launches (`AppKit.NSWindow.frameAutosaveName`).
+    public private(set) var frameAutosaveName: FrameAutosaveName = ""
+
+    /// Keeps the frame of the window under `name`, or no longer keeps it when `name` is empty
+    /// (`AppKit.NSWindow.setFrameAutosaveName(_:)`).
+    @discardableResult
+    public func setFrameAutosaveName(_ name: FrameAutosaveName) -> Bool {
+        frameAutosaveName = name
+        return true
+    }
+
     public var isMovableByWindowBackground: Bool {
         get {
             #if canImport(AppKit)
