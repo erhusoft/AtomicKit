@@ -13,19 +13,26 @@ public final class NSScreen: Sendable {
     /// (`AppKit.NSScreen.visibleFrame`).
     public let visibleFrame: NSRect
     public let scaleFactor: Double
+    /// How many times a second the screen is drawn (`AppKit.NSScreen.maximumFramesPerSecond`).
+    public let maximumFramesPerSecond: Int
 
     public init(frame: NSRect = NSRect(x: 0, y: 0, width: 1920, height: 1080), visibleFrame: NSRect? = nil,
-                scaleFactor: Double = 1.0) {
+                scaleFactor: Double = 1.0, maximumFramesPerSecond: Int = 60) {
         self.frame = frame
         self.visibleFrame = visibleFrame ?? frame
         self.scaleFactor = scaleFactor
+        self.maximumFramesPerSecond = maximumFramesPerSecond
     }
 
     /// The scale factor of the screen (`AppKit.NSScreen.backingScaleFactor`).
     public var backingScaleFactor: Double { scaleFactor }
 
+    /// The screen of the system that has the menu bar or the taskbar, as the backend of the system says, or one of
+    /// 1920 x 1080 where there is none.
+    package nonisolated(unsafe) static var mainScreenProvider: (() -> NSScreen?)?
+
     public static var main: NSScreen? {
-        NSScreen()
+        mainScreenProvider?() ?? NSScreen()
     }
 }
 

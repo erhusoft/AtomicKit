@@ -34,7 +34,10 @@ package final class Win32WindowPlatform: NSWindowPlatform {
     package func screen(of window: NSWindow) -> NSScreen? {
         let metrics = window.screenMetrics
         let dpi = window.hwnd.map { GetDpiForWindow($0) } ?? 96
-        return NSScreen(frame: metrics.bounds, visibleFrame: metrics.visible, scaleFactor: Double(max(dpi, 96)) / 96)
+        let monitor = window.hwnd.map { MonitorFromWindow($0, DWORD(MONITOR_DEFAULTTONEAREST)) }
+            ?? MonitorFromPoint(POINT(x: 0, y: 0), DWORD(MONITOR_DEFAULTTOPRIMARY))
+        return NSScreen(frame: metrics.bounds, visibleFrame: metrics.visible, scaleFactor: Double(max(dpi, 96)) / 96,
+                        maximumFramesPerSecond: Win32Screens.framesPerSecond(of: monitor))
     }
     package func draggedTypesDidChange(in window: NSWindow) { window.updateDropTarget() }
     package func accessibilityDidChange(in window: NSWindow) { Win32Accessibility.serve(window) }
