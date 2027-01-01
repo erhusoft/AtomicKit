@@ -770,6 +770,11 @@ open class NSWindow: NSResponder {
         nativeWindowDragRequested = true
     }
 
+    /// Moves the window with the pointer from the press of `event` (`AppKit.NSWindow.performDrag(with:)`).
+    public func performDrag(with event: NSEvent) {
+        nativeWindowDragRequested = true
+    }
+
     func consumeNativeWindowDragRequest() -> Bool {
         defer { nativeWindowDragRequested = false }
         return nativeWindowDragRequested
@@ -889,6 +894,9 @@ open class NSWindow: NSResponder {
 
     /// Dispatches an event into the view responder chain.
     open func sendEvent(_ event: NSEvent) {
+        let outer = NSApplication.shared.currentEvent
+        NSApplication.shared.currentEvent = event
+        defer { NSApplication.shared.currentEvent = outer }
         #if os(Windows)
         // The monitors of the app may take the event for itself before any view hears of it.
         event.window = self

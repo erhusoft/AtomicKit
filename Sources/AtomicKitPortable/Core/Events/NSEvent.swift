@@ -198,7 +198,7 @@ extension NSEvent {
 
     /// Puts `event` through the monitors that hear its type, in the order they started; `nil` means that one of them
     /// took it for itself.
-    @MainActor static func throughLocalMonitors(_ event: NSEvent) -> NSEvent? {
+    @MainActor package static func throughLocalMonitors(_ event: NSEvent) -> NSEvent? {
         let mask = NSEventEventTypeMask(rawValue: 1 << event.type.rawValue)
         monitorLock.lock()
         let monitors = localMonitors.filter { $0.isActive && $0.mask.contains(mask) }

@@ -65,6 +65,8 @@ public final class NSApplication {
     public private(set) var activationPolicy: ActivationPolicy = .regular
     public package(set) var windows: [NSWindow] = []
     public internal(set) var keyWindow: NSWindow?
+    /// The event that is being dispatched (`AppKit.NSApplication.currentEvent`).
+    public internal(set) var currentEvent: NSEvent?
     /// Whether the app is the one in front (`AppKit.NSApplication.isActive`).
     public package(set) var isActive: Bool = true
     /// The types the app gives to the services of other apps and takes from them. Windows has no Services menu, so

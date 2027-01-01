@@ -564,6 +564,7 @@ extension NSWindow {
             return DefWindowProcW(hwnd, uMsg, wParam, lParam)
 
         case UINT(WM_KEYDOWN), UINT(WM_SYSKEYDOWN):
+            if lParam & (1 << 30) == 0 { WindowsKeys.modifierChanged(wParam) }
             // The characters it types are already waiting: they come together with the key.
             var typed: [UInt16] = [], next = MSG()
             let characters = uMsg == UINT(WM_KEYDOWN) ? UINT(WM_CHAR) : UINT(WM_SYSCHAR)
@@ -583,7 +584,12 @@ extension NSWindow {
                                      characters: String(decoding: [UInt16(truncatingIfNeeded: wParam)], as: UTF16.self)))
             return 0
 
+        case UINT(WM_SYSKEYUP):
+            WindowsKeys.modifierChanged(wParam)
+            return DefWindowProcW(hwnd, uMsg, wParam, lParam)
+
         case UINT(WM_KEYUP):
+            WindowsKeys.modifierChanged(wParam)
             let characters = WindowsKeys.ignoringModifiers(wParam, lParam)
             window.sendEvent(NSEvent(type: .keyUp, location: .zero, modifierFlags: WindowsEventLoop.modifiers, timestamp: WindowsEventLoop.time,
                                      characters: characters, keyCode: WindowsKeys.code(wParam)))

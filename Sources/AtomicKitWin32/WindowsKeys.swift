@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #if os(Windows)
+import AtomicKitPortable
 import WinSDK
 
 /// What a key of Windows is in an event of AppKit: the number the key has on a keyboard of the Mac, and the characters
 /// AppKit gives it.
 enum WindowsKeys {
+    /// Tells the monitors of the app that a modifier key went down or up, as AppKit does with a `flagsChanged` event.
+    @MainActor static func modifierChanged(_ key: WPARAM) {
+        switch Int32(truncatingIfNeeded: key) {
+        case VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_CAPITAL: break
+        default: return
+        }
+        let event = NSEvent(type: .flagsChanged, location: .zero, modifierFlags: WindowsEventLoop.modifiers,
+                            timestamp: WindowsEventLoop.time, characters: "", keyCode: code(key))
+        _ = NSEvent.throughLocalMonitors(event)
+    }
+
     /// The characters of AppKit for the keys that type none, or that type a code (`NSUpArrowFunctionKey` and the rest).
     static func special(_ key: WPARAM) -> String? {
         switch Int32(truncatingIfNeeded: key) {
