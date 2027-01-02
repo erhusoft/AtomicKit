@@ -1,0 +1,682 @@
+#if canImport(AppKit)
+import AppKit
+import Foundation
+import Testing
+
+// What AppKit's tables and outlines do, measured on the Mac. `Tests/AtomicKitTests/TableAppKitAPITests.swift` runs the
+// same checks against AtomicKit on Windows and expects the same values; only the helpers at the top differ.
+//
+// Clicks are not checked here: a test process that tracks a click in a table ends when the test does. Measured by
+// hand, a Command-click tells `selectionIsChanging`, then `selectionDidChange` with `clickedRow` still -1, then sends
+// the action with `clickedRow` set; after the click `clickedRow` is -1 again, and a click right of the last column
+// has `clickedColumn` -1.
+
+// MARK: Helpers of the Mac
+
+@MainActor private func keyEvent(_ code: UInt16, _ character: Int, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+    let text = String(Character(UnicodeScalar(character)!))
+    return NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0,
+                            context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false,
+                            keyCode: code)!
+}
+
+private let downKey = (UInt16(125), NSDownArrowFunctionKey)
+private let upKey = (UInt16(126), NSUpArrowFunctionKey)
+private let leftKey = (UInt16(123), NSLeftArrowFunctionKey)
+private let rightKey = (UInt16(124), NSRightArrowFunctionKey)
+
+// MARK: Shared test data
+
+@MainActor private final class TreeItem: NSObject {
+    let name: String
+    var children: [TreeItem]
+    init(_ name: String, _ children: [TreeItem] = []) {
+        self.name = name
+        self.children = children
+    }
+    override var description: String { name }
+}
+
+/// a [a1, a2 [a2x]], b, c [c1, c2]
+@MainActor private func sampleTree() -> [TreeItem] {
+    [TreeItem("a", [TreeItem("a1"), TreeItem("a2", [TreeItem("a2x")])]), TreeItem("b"),
+     TreeItem("c", [TreeItem("c1"), TreeItem("c2")])]
+}
+
+@MainActor private final class TreeSource: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate {
+    var roots: [TreeItem]
+    var log: [String] = []
+    var madeViews = 0
+    var reusedViews = 0
+    var addedRowViews = 0
+    var removedRowViews = 0
+
+    init(_ roots: [TreeItem]) { self.roots = roots }
+
+    func find(_ name: String, in items: [TreeItem]? = nil) -> TreeItem? {
+        for item in items ?? roots {
+            if item.name == name { return item }
+            if let found = find(name, in: item.children) { return found }
+        }
+        return nil
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        let node = item as? TreeItem
+        log.append("count(\(node?.name ?? "nil"))")
+        return node?.children.count ?? roots.count
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+        (item as? TreeItem)?.children[index] ?? roots[index]
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+        !((item as? TreeItem)?.children.isEmpty ?? true)
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, persistentObjectForItem item: Any?) -> Any? {
+        (item as? TreeItem)?.name
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, itemForPersistentObject object: Any) -> Any? {
+        (object as? String).flatMap { find($0) }
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
+        let identifier = NSUserInterfaceItemIdentifier("TreeCell")
+        if let view = outlineView.makeView(withIdentifier: identifier, owner: self) as? NSTableCellView {
+            reusedViews += 1
+            view.textField?.stringValue = "\(item)"
+            return view
+        }
+        madeViews += 1
+        let view = NSTableCellView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+        view.identifier = identifier
+        let label = NSTextField(labelWithString: "\(item)")
+        label.frame = NSRect(x: 0, y: 0, width: 80, height: 16)
+        view.addSubview(label)
+        view.textField = label
+        return view
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, didAdd rowView: NSTableRowView, forRow row: Int) {
+        addedRowViews += 1
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, didRemove rowView: NSTableRowView, forRow row: Int) {
+        removedRowViews += 1
+    }
+
+    func outlineViewSelectionDidChange(_ notification: Notification) {
+        let outline = notification.object as! NSOutlineView
+        log.append("selected\(Array(outline.selectedRowIndexes)) clicked=\(outline.clickedRow)")
+    }
+
+    func outlineViewSelectionIsChanging(_ notification: Notification) { log.append("changing") }
+
+    func outlineViewItemWillExpand(_ notification: Notification) { log.append("willExpand(\(name(notification)))") }
+    func outlineViewItemDidExpand(_ notification: Notification) { log.append("didExpand(\(name(notification)))") }
+    func outlineViewItemWillCollapse(_ notification: Notification) { log.append("willCollapse(\(name(notification)))") }
+    func outlineViewItemDidCollapse(_ notification: Notification) { log.append("didCollapse(\(name(notification)))") }
+
+    private func name(_ notification: Notification) -> String {
+        "\(notification.userInfo?["NSObject"] ?? "?")"
+    }
+
+    @objc func single(_ sender: Any?) {
+        let table = sender as! NSTableView
+        log.append("action clicked=\(table.clickedRow) column=\(table.clickedColumn)")
+    }
+
+    @objc func double(_ sender: Any?) {
+        let table = sender as! NSTableView
+        log.append("double clicked=\(table.clickedRow)")
+    }
+}
+
+@MainActor private final class ListSource: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    var count: Int
+    var log: [String] = []
+    init(_ count: Int) { self.count = count }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { count }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        NSTableCellView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+    }
+
+    func tableViewSelectionDidChange(_ notification: Notification) {
+        let table = notification.object as! NSTableView
+        log.append("selected\(Array(table.selectedRowIndexes)) last=\(table.selectedRow)")
+    }
+}
+
+/// A list whose delegate gives the height of each row.
+@MainActor private final class SizedListSource: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    var heights: [CGFloat]
+    var asked: [Int] = []
+    init(_ heights: [CGFloat]) { self.heights = heights }
+
+    func numberOfRows(in tableView: NSTableView) -> Int { heights.count }
+
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        asked.append(row)
+        return heights[row]
+    }
+
+    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        NSTableCellView(frame: NSRect(x: 0, y: 0, width: 10, height: 10))
+    }
+}
+
+@MainActor private func makeOutline(_ source: TreeSource, style: NSTableView.Style = .inset) -> NSOutlineView {
+    let outline = NSOutlineView()
+    outline.style = style
+    outline.headerView = nil
+    outline.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("Name")))
+    outline.dataSource = source
+    outline.delegate = source
+    return outline
+}
+
+@MainActor private func makeScrollView(_ document: NSView, width: CGFloat = 250, height: CGFloat = 100) -> NSScrollView {
+    let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+    scrollView.documentView = document
+    scrollView.layoutSubtreeIfNeeded()
+    document.layoutSubtreeIfNeeded()
+    return scrollView
+}
+
+@MainActor private func layout(_ scrollView: NSScrollView) {
+    scrollView.layoutSubtreeIfNeeded()
+    scrollView.documentView?.layoutSubtreeIfNeeded()
+}
+
+@MainActor private func rowViewCount(_ table: NSTableView) -> Int {
+    table.subviews.filter { $0 is NSTableRowView }.count
+}
+
+@MainActor private func names(_ outline: NSOutlineView) -> [String] {
+    (0..<outline.numberOfRows).map { "\(outline.item(atRow: $0)!)" }
+}
+
+// MARK: Tests
+
+@MainActor
+@Suite("NativeMacTables", .serialized)
+struct NativeMacTableTests {
+    @Test func defaultsOfTablesColumnsAndScrollViews() {
+        let table = NSTableView()
+        #expect(table.rowHeight == 24)
+        #expect(table.intercellSpacing == NSSize(width: 17, height: 0))
+        #expect(table.style == .automatic)
+        #expect(table.effectiveStyle == .inset)
+        #expect(table.allowsEmptySelection)
+        #expect(!table.allowsMultipleSelection)
+        #expect(table.columnAutoresizingStyle == .lastColumnOnlyAutoresizingStyle)
+        #expect(table.selectedRow == -1)
+        #expect(table.headerView != nil)
+        // The source list style changes the highlight; only an outline takes a narrower spacing with it.
+        table.style = .sourceList
+        #expect(table.intercellSpacing == NSSize(width: 17, height: 0))
+        #expect(table.selectionHighlightStyle == .sourceList)
+        #expect(table.effectiveStyle == .sourceList)
+        let sourceList = NSOutlineView()
+        sourceList.style = .sourceList
+        #expect(sourceList.intercellSpacing == NSSize(width: 3, height: 0))
+        #expect(sourceList.selectionHighlightStyle == .sourceList)
+
+        let outline = NSOutlineView()
+        #expect(outline.indentationPerLevel == 13)
+        #expect(outline.indentationMarkerFollowsCell)
+        #expect(outline.autoresizesOutlineColumn)
+        #expect(!outline.autosaveExpandedItems)
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c"))
+        #expect(column.width == 100)
+        #expect(column.minWidth == 10)
+        #expect(column.resizingMask == [.autoresizingMask, .userResizingMask])
+        outline.addTableColumn(column)
+        #expect(outline.outlineTableColumn === column)
+        #expect(column.tableView === outline)
+
+        let scrollView = NSScrollView()
+        #expect(!scrollView.hasVerticalScroller)
+        #expect(scrollView.verticalScroller == nil)
+        scrollView.hasVerticalScroller = true
+        #expect(scrollView.verticalScroller != nil)
+        #expect(scrollView.drawsBackground)
+        #expect(scrollView.verticalLineScroll == 10)
+    }
+
+    @Test func tableGeometryFollowsTheStyle() {
+        // style, column x, column width, row 0 y, cell x
+        let expected: [(NSTableView.Style, CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (.inset, 10, 112, 10, 16), (.fullWidth, 0, 112, 0, 6), (.plain, 0, 117, 0, 8),
+        ]
+        for (style, columnX, columnWidth, rowY, cellX) in expected {
+            let source = ListSource(3)
+            let table = NSTableView()
+            table.style = style
+            table.headerView = nil
+            table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c")))
+            table.dataSource = source
+            table.delegate = source
+            table.tile()
+            #expect(table.frame.height == rowY + 72, "\(style)")
+            let column = table.rect(ofColumn: 0)
+            #expect(column.minX == columnX, "\(style)")
+            #expect(column.width == columnWidth, "\(style)")
+            let row = table.rect(ofRow: 0)
+            #expect(row.minY == rowY, "\(style)")
+            #expect(row.height == 24, "\(style)")
+            #expect(table.rect(ofRow: 2).minY == rowY + 48, "\(style)")
+            let cell = table.frameOfCell(atColumn: 0, row: 0)
+            #expect(cell.minX == cellX, "\(style)")
+            #expect(cell.width == 100, "\(style)")
+            #expect(table.row(at: NSPoint(x: 50, y: rowY + 30)) == 1, "\(style)")
+        }
+    }
+
+    @Test func insetTablesLeaveMarginsOutsideTheRowsAndColumns() {
+        let source = ListSource(3)
+        let table = NSTableView()
+        table.style = .inset
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c")))
+        table.dataSource = source
+        #expect(table.row(at: NSPoint(x: 50, y: 5)) == -1)
+        #expect(table.row(at: NSPoint(x: 50, y: 15)) == 0)
+        #expect(table.column(at: NSPoint(x: 5, y: 15)) == -1)
+        #expect(table.column(at: NSPoint(x: 15, y: 15)) == 0)
+        let rows = table.rows(in: NSRect(x: 0, y: 0, width: 132, height: 40))
+        #expect(rows.location == 0)
+        #expect(rows.length == 2)
+        #expect(table.rect(ofRow: 7) == .zero)
+    }
+
+    @Test func outlineIndentsCellsAndDisclosuresByLevel() {
+        let source = TreeSource(sampleTree())
+        let outline = makeOutline(source)
+        let scrollView = makeScrollView(outline, height: 200)
+        outline.expandItem(source.find("a"))
+        outline.expandItem(source.find("a2"))
+        layout(scrollView)
+        #expect(names(outline) == ["a", "a1", "a2", "a2x", "b", "c"])
+        let column = outline.tableColumns[0]
+        // The outline column grows by one indentation for each deeper level that shows.
+        #expect(column.width == 126)
+        let columnX = outline.rect(ofColumn: 0).minX
+        #expect(columnX == 10)
+        #expect(outline.frameOfOutlineCell(atRow: 0) == NSRect(x: 12, y: 10, width: 13, height: 24))
+        #expect(outline.frameOfOutlineCell(atRow: 2) == NSRect(x: 25, y: 58, width: 13, height: 24))
+        #expect(outline.frameOfOutlineCell(atRow: 1) == .zero)
+        for row in 0..<outline.numberOfRows {
+            let level = CGFloat(outline.level(forRow: row))
+            let cell = outline.frameOfCell(atColumn: 0, row: row)
+            #expect(cell.minX == columnX + 15 + level * 13, "row \(row)")
+            #expect(cell.maxX == columnX + column.width + 6, "row \(row)")
+            let view = outline.view(atColumn: 0, row: row, makeIfNecessary: false)
+            let rowView = outline.rowView(atRow: row, makeIfNecessary: false)
+            #expect(view != nil, "row \(row)")
+            #expect(view?.superview === rowView, "row \(row)")
+            #expect(rowView?.superview === outline, "row \(row)")
+            #expect(rowView?.frame == outline.rect(ofRow: row), "row \(row)")
+            #expect(view?.frame.minX == cell.minX, "row \(row)")
+            #expect(view?.frame.width == cell.width, "row \(row)")
+            #expect((rowView?.view(atColumn: 0) as? NSView) === view, "row \(row)")
+            if let view {
+                #expect(outline.row(for: view) == row)
+                #expect(outline.column(for: view) == 0)
+            }
+        }
+    }
+
+    @Test func expandingAndCollapsingTellsTheDelegateInAppKitsOrder() {
+        let source = TreeSource(sampleTree())
+        let outline = makeOutline(source)
+        let a = source.find("a")!, a2 = source.find("a2")!, b = source.find("b")!, c = source.find("c")!
+        #expect(names(outline) == ["a", "b", "c"])
+        source.log = []
+        outline.expandItem(a)
+        #expect(source.log == ["willExpand(a)", "count(a)", "didExpand(a)"])
+        outline.expandItem(a2)
+        source.log = []
+        outline.collapseItem(a)
+        #expect(source.log == ["willCollapse(a)", "willCollapse(a2)", "didCollapse(a2)", "didCollapse(a)"])
+        #expect(!outline.isItemExpanded(a2))
+        #expect(outline.row(forItem: a2) == -1)
+        #expect(outline.level(forItem: a2) == -1)
+        #expect(outline.parent(forItem: a2) == nil)
+        #expect(outline.childIndex(forItem: a2) == -1)
+        source.log = []
+        // A descendant that was expanded opens again with its ancestor.
+        outline.expandItem(a)
+        #expect(source.log.filter { !$0.hasPrefix("count") } == ["willExpand(a)", "didExpand(a)", "willExpand(a2)", "didExpand(a2)"])
+        #expect(names(outline) == ["a", "a1", "a2", "a2x", "b", "c"])
+        #expect(outline.isItemExpanded(a2))
+        #expect(outline.level(forItem: source.find("a2x")) == 2)
+        #expect((outline.parent(forItem: source.find("a2x")) as? TreeItem) === a2)
+        #expect(outline.childIndex(forItem: a2) == 1)
+        #expect(outline.row(forItem: b) == 4)
+        // Collapsing with the children makes them forget.
+        outline.collapseItem(a, collapseChildren: true)
+        outline.expandItem(a)
+        #expect(names(outline) == ["a", "a1", "a2", "b", "c"])
+        // A hidden item does not expand; a leaf neither.
+        outline.collapseItem(a)
+        source.log = []
+        outline.expandItem(a2)
+        outline.expandItem(b)
+        #expect(source.log.isEmpty)
+        outline.expandItem(a)
+        #expect(!outline.isItemExpanded(a2))
+        // Expanding nil changes nothing: the root is always expanded. Collapsing nil collapses the top items, from
+        // the bottom up.
+        source.log = []
+        outline.expandItem(nil)
+        #expect(source.log.isEmpty)
+        outline.expandItem(c)
+        source.log = []
+        outline.collapseItem(nil)
+        #expect(source.log == ["willCollapse(c)", "didCollapse(c)", "willCollapse(a)", "didCollapse(a)"])
+        #expect(outline.isItemExpanded(nil))
+        #expect(outline.level(forItem: nil) == -1)
+        #expect(outline.row(forItem: nil) == -1)
+        #expect(outline.isExpandable(c))
+        #expect(!outline.isExpandable(b))
+        // With the children, every level opens; nil opens everything.
+        outline.expandItem(a, expandChildren: true)
+        #expect(names(outline) == ["a", "a1", "a2", "a2x", "b", "c"])
+        outline.collapseItem(nil, collapseChildren: true)
+        outline.expandItem(nil, expandChildren: true)
+        #expect(names(outline) == ["a", "a1", "a2", "a2x", "b", "c", "c1", "c2"])
+    }
+
+    @Test func tableSelectionFollowsAppKitsRules() {
+        let source = ListSource(10)
+        let table = NSTableView()
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c")))
+        table.dataSource = source
+        table.delegate = source
+        table.selectRowIndexes([3, 5], byExtendingSelection: false)
+        #expect(source.log == ["selected[3, 5] last=5"])
+        table.selectRowIndexes([1], byExtendingSelection: true)
+        #expect(table.selectedRow == 1)
+        table.deselectRow(1)
+        #expect(table.selectedRow == 3)
+        source.log = []
+        // An index out of range makes the whole call go; no change tells nothing.
+        table.selectRowIndexes([2, 99], byExtendingSelection: false)
+        table.selectRowIndexes([3, 5], byExtendingSelection: false)
+        table.deselectRow(7)
+        #expect(source.log.isEmpty)
+        #expect(Array(table.selectedRowIndexes) == [3, 5])
+        #expect(table.numberOfSelectedRows == 2)
+        #expect(table.isRowSelected(5))
+        source.log = []
+        table.deselectAll(nil)
+        #expect(source.log == ["selected[] last=-1"])
+        // A table of views forgets the selection when it reloads, without a word.
+        table.selectRowIndexes([1, 3], byExtendingSelection: false)
+        source.log = []
+        table.reloadData()
+        #expect(table.selectedRowIndexes.isEmpty)
+        #expect(table.selectedRow == -1)
+        #expect(source.log.isEmpty)
+    }
+
+    @Test func outlineSelectionFollowsTheItems() {
+        let source = TreeSource(sampleTree())
+        let outline = makeOutline(source)
+        let a = source.find("a")!, a2 = source.find("a2")!, b = source.find("b")!
+        outline.expandItem(a)
+        outline.selectRowIndexes([3], byExtendingSelection: false)
+        #expect((outline.item(atRow: outline.selectedRow) as? TreeItem) === b)
+        source.log = []
+        // Expanding and collapsing above moves the selection without a word.
+        outline.expandItem(a2)
+        #expect(outline.selectedRow == 4)
+        outline.collapseItem(a)
+        #expect(outline.selectedRow == 1)
+        #expect(source.log.filter { $0.hasPrefix("selected") }.isEmpty)
+        // A selected row that collapses goes, and the outline tells twice.
+        outline.expandItem(a)
+        outline.selectRowIndexes([3, 4], byExtendingSelection: false)
+        source.log = []
+        outline.collapseItem(a)
+        #expect(source.log.filter { $0.hasPrefix("selected") } == ["selected[1] clicked=-1", "selected[1] clicked=-1"])
+        // reloadItem with its children keeps the selection on the items.
+        outline.expandItem(a)
+        outline.selectRowIndexes([outline.row(forItem: b)], byExtendingSelection: false)
+        source.log = []
+        outline.reloadItem(a, reloadChildren: true)
+        #expect((outline.item(atRow: outline.selectedRow) as? TreeItem) === b)
+        #expect(source.log.filter { $0.hasPrefix("selected") }.isEmpty)
+        // Removing a selected row deselects it and tells once; the others move without a word.
+        outline.selectRowIndexes([1, 4], byExtendingSelection: false)
+        source.log = []
+        a.children.remove(at: 0)
+        outline.removeItems(at: [0], inParent: a, withAnimation: [])
+        #expect(Array(outline.selectedRowIndexes) == [3])
+        #expect(source.log.filter { $0.hasPrefix("selected") } == ["selected[3] clicked=-1"])
+        // Inserting moves the selection without a word.
+        source.log = []
+        a.children.insert(TreeItem("a0"), at: 0)
+        outline.insertItems(at: [0], inParent: a, withAnimation: [])
+        #expect(Array(outline.selectedRowIndexes) == [4])
+        #expect(names(outline) == ["a", "a0", "a2", "a2x", "b", "c"])
+        #expect(source.log.filter { $0.hasPrefix("selected") }.isEmpty)
+        // An outline forgets the selection when it reloads, without a word, and keeps the expansion.
+        source.log = []
+        outline.reloadData()
+        #expect(outline.selectedRowIndexes.isEmpty)
+        #expect(source.log.filter { $0.hasPrefix("selected") }.isEmpty)
+        #expect(outline.isItemExpanded(a))
+        #expect(names(outline) == ["a", "a0", "a2", "a2x", "b", "c"])
+    }
+
+    @Test func arrowKeysMoveTheSelectionAndOpenItems() {
+        let source = TreeSource(sampleTree())
+        let outline = makeOutline(source, style: .fullWidth)
+        let a = source.find("a")!
+        outline.keyDown(with: keyEvent(downKey.0, downKey.1))
+        #expect(Array(outline.selectedRowIndexes) == [0])
+        outline.keyDown(with: keyEvent(rightKey.0, rightKey.1))
+        #expect(outline.isItemExpanded(a))
+        #expect(outline.selectedRow == 0)
+        outline.keyDown(with: keyEvent(rightKey.0, rightKey.1))
+        #expect(outline.selectedRow == 0)
+        outline.keyDown(with: keyEvent(downKey.0, downKey.1))
+        outline.keyDown(with: keyEvent(downKey.0, downKey.1))
+        #expect(outline.selectedRow == 2)
+        // Left on an item that does not show its children goes to the parent, then collapses it.
+        outline.keyDown(with: keyEvent(leftKey.0, leftKey.1))
+        #expect(outline.selectedRow == 0)
+        outline.keyDown(with: keyEvent(leftKey.0, leftKey.1))
+        #expect(!outline.isItemExpanded(a))
+        outline.keyDown(with: keyEvent(leftKey.0, leftKey.1))
+        #expect(outline.selectedRow == 0)
+        outline.keyDown(with: keyEvent(upKey.0, upKey.1))
+        #expect(outline.selectedRow == 0)
+        // Option opens the descendants too.
+        outline.keyDown(with: keyEvent(rightKey.0, rightKey.1, [.option]))
+        #expect(names(outline) == ["a", "a1", "a2", "a2x", "b", "c"])
+        outline.keyDown(with: keyEvent(leftKey.0, leftKey.1, [.option]))
+        outline.keyDown(with: keyEvent(rightKey.0, rightKey.1))
+        #expect(names(outline) == ["a", "a1", "a2", "b", "c"])
+        // With none selected, Up goes to the last row.
+        outline.deselectAll(nil)
+        outline.keyDown(with: keyEvent(upKey.0, upKey.1))
+        #expect(outline.selectedRow == outline.numberOfRows - 1)
+        // Shift extends only when several may be selected; otherwise the selection moves as without it.
+        outline.selectRowIndexes([0], byExtendingSelection: false)
+        outline.keyDown(with: keyEvent(downKey.0, downKey.1, [.shift]))
+        #expect(Array(outline.selectedRowIndexes) == [1])
+        outline.allowsMultipleSelection = true
+        outline.selectRowIndexes([0], byExtendingSelection: false)
+        source.log = []
+        outline.keyDown(with: keyEvent(downKey.0, downKey.1, [.shift]))
+        outline.keyDown(with: keyEvent(downKey.0, downKey.1, [.shift]))
+        #expect(Array(outline.selectedRowIndexes) == [0, 1, 2])
+        #expect(outline.selectedRow == 2)
+        outline.keyDown(with: keyEvent(upKey.0, upKey.1, [.shift]))
+        #expect(Array(outline.selectedRowIndexes) == [0, 1])
+        #expect(outline.selectedRow == 1)
+        // The keys tell while the selection changes, then that it changed.
+        source.log = []
+        outline.keyDown(with: keyEvent(downKey.0, downKey.1))
+        #expect(Array(outline.selectedRowIndexes) == [2])
+        #expect(source.log == ["changing", "selected[2] clicked=-1"])
+    }
+
+    @Test func expandedItemsAreSavedAndRestored() {
+        let name = "AtomicKitTests-\(UUID().uuidString)"
+        let key = "NSOutlineView Items \(name)"
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        let source = TreeSource(sampleTree())
+        let outline = makeOutline(source)
+        outline.autosaveExpandedItems = true
+        outline.autosaveName = name
+        outline.expandItem(source.find("a"))
+        #expect(UserDefaults.standard.array(forKey: key) as? [String] == ["a"])
+        outline.expandItem(source.find("a2"))
+        #expect(Set(UserDefaults.standard.array(forKey: key) as? [String] ?? []) == ["a", "a2"])
+        // A collapsed ancestor keeps its expanded descendants saved.
+        outline.collapseItem(source.find("a"))
+        #expect(UserDefaults.standard.array(forKey: key) as? [String] == ["a2"])
+
+        UserDefaults.standard.set(["a", "a2"], forKey: key)
+        let restoredSource = TreeSource(sampleTree())
+        let restored = makeOutline(restoredSource)
+        restoredSource.log = []
+        restored.autosaveName = name
+        restored.autosaveExpandedItems = true
+        #expect(names(restored) == ["a", "a1", "a2", "a2x", "b", "c"])
+        #expect(restoredSource.log.filter { $0.contains("xpand") }.isEmpty)
+    }
+
+    @Test func onlyTheVisibleRowsHaveViewsAndTheyAreReused() {
+        let source = TreeSource((0..<200).map { TreeItem("item \($0)") })
+        let outline = makeOutline(source)
+        let scrollView = makeScrollView(outline, height: 100)
+        #expect(rowViewCount(outline) == 4)
+        #expect(source.madeViews == 4)
+        #expect(source.addedRowViews == 4)
+        outline.scrollRowToVisible(199)
+        layout(scrollView)
+        #expect(scrollView.contentView.bounds.minY == 4710)
+        #expect(rowViewCount(outline) == 5)
+        #expect(outline.rowView(atRow: 0, makeIfNecessary: false) == nil)
+        #expect(outline.rowView(atRow: 199, makeIfNecessary: false) != nil)
+        #expect(source.removedRowViews == 4)
+        #expect(source.madeViews + source.reusedViews == 9)
+        #expect(source.reusedViews >= 1)
+    }
+
+    @Test func scrollingToRowsMovesTheClipViewAsLittleAsNeeded() {
+        let source = ListSource(100)
+        let table = NSTableView()
+        table.headerView = nil
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c")))
+        table.dataSource = source
+        table.delegate = source
+        let scrollView = makeScrollView(table, width: 200, height: 100)
+        let clip = scrollView.contentView
+        table.scrollRowToVisible(50)
+        #expect(clip.bounds.minY == 1134)
+        table.scrollRowToVisible(50)
+        #expect(clip.bounds.minY == 1134)
+        table.scrollRowToVisible(48)
+        #expect(clip.bounds.minY == 1134)
+        table.scrollRowToVisible(10)
+        #expect(clip.bounds.minY == 250)
+        table.scroll(NSPoint(x: 0, y: 5000))
+        // The inset style leaves its margin above the rows only.
+        #expect(table.frame.height == 2410)
+        #expect(clip.bounds.minY == 2310)
+        #expect(table.rows(in: table.visibleRect).location == 95)
+    }
+
+    @Test func contentInsetsMoveTheDocumentDown() {
+        let source = ListSource(2)
+        let table = NSTableView()
+        table.headerView = nil
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c")))
+        table.dataSource = source
+        table.delegate = source
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 200, height: 100))
+        scrollView.contentView.automaticallyAdjustsContentInsets = false
+        scrollView.contentView.contentInsets = NSEdgeInsets(top: 10, left: 0, bottom: 0, right: 0)
+        scrollView.documentView = table
+        layout(scrollView)
+        #expect(scrollView.contentView.bounds.minY == -10)
+        #expect(table.frame.height == 90)
+        #expect(table.frame.width == 200)
+    }
+
+    @Test func rowHeightsAreAskedOnceAndAgainOnlyWhereNoted() {
+        let source = SizedListSource([20, 30, 40, 50])
+        let table = NSTableView()
+        table.style = .fullWidth
+        table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c")))
+        table.dataSource = source
+        table.delegate = source
+        #expect(table.rect(ofRow: 3).minY == 90)
+        #expect(Set(source.asked) == [0, 1, 2, 3])
+        source.asked = []
+        source.heights[1] = 10
+        #expect(table.rect(ofRow: 3).minY == 90)
+        table.noteHeightOfRows(withIndexesChanged: [1])
+        #expect(source.asked == [1])
+        #expect(table.rect(ofRow: 3).minY == 70)
+        #expect(table.rect(ofRow: 1).height == 10)
+        // Hidden rows keep their index and take no room.
+        table.hideRows(at: [1], withAnimation: [])
+        #expect(table.numberOfRows == 4)
+        #expect(table.rect(ofRow: 1).height == 0)
+        #expect(table.rect(ofRow: 2).minY == 20)
+        table.unhideRows(at: [1], withAnimation: [])
+        #expect(table.rect(ofRow: 2).minY == 30)
+    }
+
+    @Test func columnsFollowTheWidthOfTheScrollView() {
+        for (style, filled) in [(NSTableView.Style.inset, CGFloat(218)), (.fullWidth, 238), (.plain, 233)] {
+            let source = ListSource(3)
+            let table = NSTableView()
+            table.style = style
+            table.headerView = nil
+            table.addTableColumn(NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c")))
+            table.dataSource = source
+            table.delegate = source
+            let scrollView = NSScrollView(frame: .zero)
+            scrollView.documentView = table
+            layout(scrollView)
+            scrollView.frame = NSRect(x: 0, y: 0, width: 250, height: 100)
+            layout(scrollView)
+            #expect(table.tableColumns[0].width == filled, "\(style)")
+            #expect(table.frame.width == 250, "\(style)")
+            scrollView.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
+            layout(scrollView)
+            #expect(table.tableColumns[0].width == filled - 150, "\(style)")
+        }
+    }
+
+    @Test func rowViewsKnowTheSelectionAroundThem() {
+        let source = TreeSource((0..<5).map { TreeItem("item \($0)") })
+        let outline = makeOutline(source)
+        let scrollView = makeScrollView(outline, height: 200)
+        outline.allowsMultipleSelection = true
+        outline.selectRowIndexes([1, 2], byExtendingSelection: false)
+        layout(scrollView)
+        let first = outline.rowView(atRow: 1, makeIfNecessary: false)!
+        let second = outline.rowView(atRow: 2, makeIfNecessary: false)!
+        #expect(first.isSelected && second.isSelected)
+        #expect(!first.isPreviousRowSelected && first.isNextRowSelected)
+        #expect(second.isPreviousRowSelected && !second.isNextRowSelected)
+        #expect(!first.isEmphasized)
+        #expect((first.view(atColumn: 0) as? NSTableCellView)?.backgroundStyle == .normal)
+        #expect(outline.rowView(atRow: 0, makeIfNecessary: false)?.isSelected == false)
+    }
+
+}
+#endif
