@@ -918,14 +918,14 @@ struct TableAppKitAPITests {
         let scrollView = makeScrollView(outline, height: 600)
         outline.expandItem(nil, expandChildren: true)
         layout(scrollView)
-        #expect(outline.frame.height == 100 * 30 + 9_900 * 20)
+        #expect(outline.frame.height == CGFloat(100 * 30 + 9_900 * 20))
         #expect(source.heightsAsked <= 10_100 + 100)
         source.heightsAsked = 0
         outline.collapseItem(roots[50])
         outline.expandItem(roots[50])
         layout(scrollView)
         #expect(source.heightsAsked <= 99 + 1)
-        #expect(outline.rect(ofRow: 9_999).maxY == 100 * 30 + 9_900 * 20)
+        #expect(outline.rect(ofRow: 9_999).maxY == CGFloat(100 * 30 + 9_900 * 20))
         source.heightsAsked = 0
         outline.noteHeightOfRows(withIndexesChanged: [5_000])
         #expect(source.heightsAsked == 1)

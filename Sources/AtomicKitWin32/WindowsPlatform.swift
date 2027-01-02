@@ -68,7 +68,7 @@ package final class WindowsApplicationPlatform: NSApplicationPlatform {
             return entry
         }
         WindowsMenu.popUp(entries, at: place, over: item.flatMap { item in menu.items.firstIndex { $0 === item } },
-                          minimumWidth: menu.minimumWidth, fontSize: menu.font?.pointSize ?? 13, in: window)
+                          minimumWidth: menu.minimumWidth, fontSize: Double(menu.font?.pointSize ?? 13), in: window)
         return chosen
     }
 

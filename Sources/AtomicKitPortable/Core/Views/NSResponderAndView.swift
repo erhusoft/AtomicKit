@@ -635,13 +635,12 @@ open class NSView: NSResponder {
         draw(dirtyRect)
         #endif
         drawingContext = nil
-        let commands = context.drawingCommands
-        guard !commands.isEmpty else { return }
+        // The context replays its commands and the glyph runs it drew, which it keeps apart, in the order drawn.
         if moved {
-            target.execute(commands: commands)
+            context.execute(on: target)
         } else {
             target.pushTranslation(dx: frame.minX, dy: frame.minY)
-            target.execute(commands: commands)
+            context.execute(on: target)
             target.popTranslation()
         }
     }
