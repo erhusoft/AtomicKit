@@ -22,6 +22,11 @@ public struct NSEdgeInsets: Equatable, Sendable {
         self.bottom = bottom
         self.right = right
     }
+
+    /// Insets of zero on every side (`AppKit.NSEdgeInsets.init()`).
+    public init() {
+        self.init(top: 0, left: 0, bottom: 0, right: 0)
+    }
 }
 
 /// A view that shows part of a larger document, and scrolls it (`AppKit.NSScrollView`).

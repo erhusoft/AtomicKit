@@ -35,7 +35,7 @@ extension NSColor {
 
     /// El color de los rótulos terciarios, más tenues que los secundarios
     /// (`AppKit.NSColor.tertiaryLabelColor`).
-    public static let tertiaryLabelColor = NSColor(red: 0, green: 0, blue: 0, alpha: 0.25)
+    public static let tertiaryLabelColor = NSColor(light: (0, 0, 0, 0.259), dark: (1, 1, 1, 0.247))
 
     /// El color de los rótulos cuaternarios, los más tenues
     /// (`AppKit.NSColor.quaternaryLabelColor`).

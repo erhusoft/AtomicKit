@@ -1,21 +1,18 @@
 #if !canImport(AppKit)
 import Foundation
 
-/// Cómo se alinean las líneas de un texto (`AppKit.NSTextAlignment`).
-///
-/// - Note: Pending in AtomicKit: el tipo existe para que el código compile; el dibujo
-///   de texto no alinea todavía.
-public enum NSTextAlignment: UInt, Sendable {
-    /// Las líneas alineadas a la izquierda.
-    case left
-    /// Las líneas alineadas a la derecha.
-    case right
-    /// Las líneas centradas.
-    case center
-    /// Las líneas justificadas a ambos lados.
-    case justified
-    /// La alineación natural del idioma del texto.
-    case natural
+/// How the lines of a text line up (`AppKit.NSTextAlignment`), with the raw values AppKit gives them on macOS.
+public enum NSTextAlignment: Int, Sendable {
+    /// Lines start at the left edge.
+    case left = 0
+    /// Lines are centered.
+    case center = 1
+    /// Lines end at the right edge.
+    case right = 2
+    /// Lines fill the width, but the last.
+    case justified = 3
+    /// Lines start where the script of the text starts them: at the left for left-to-right scripts.
+    case natural = 4
 }
 
 /// Un texto que se dibuja y edita como una sola pieza (`AppKit.NSText`).

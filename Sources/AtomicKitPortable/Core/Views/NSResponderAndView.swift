@@ -385,6 +385,9 @@ open class NSView: NSResponder {
     }
     // Pending AppKit members: storage so that what an app writes can be read back.
     var pendingTranslatesAutoresizingMaskIntoConstraints = true
+    #if !canImport(AppKit)
+    private var storedAppearance: NSAppearance?
+    #endif
 
     public init(frame: NSRect = .zero) {
         self.frame = frame
@@ -678,6 +681,35 @@ open class NSView: NSResponder {
 
     /// The view is about to be handed out again by whoever reuses views (`AppKit.NSView.prepareForReuse()`).
     open func prepareForReuse() {}
+
+    /// The look the view asks for, or nil to take the one of what holds it (`AppKit.NSView.appearance`).
+    open var appearance: NSAppearance? {
+        get { storedAppearance }
+        set {
+            storedAppearance = newValue
+            needsDisplay = true
+        }
+    }
+
+    /// The look the view draws in (`AppKit.NSView.effectiveAppearance`): its own, or the one of its superview, of
+    /// its window or of the application.
+    open var effectiveAppearance: NSAppearance {
+        appearance ?? superview?.effectiveAppearance ?? window?.effectiveAppearance
+            ?? NSApplication.shared.effectiveAppearance
+    }
+
+    /// Whether the view draws in the dark look.
+    package var drawsDark: Bool { effectiveAppearance.name == .darkAqua }
+
+    /// How far the part of the view that lines up with others is inside its frame, from each side
+    /// (`AppKit.NSView.alignmentRectInsets`).
+    open var alignmentRectInsets: NSEdgeInsets { NSEdgeInsets() }
+
+    /// How far the first baseline of the view is below its top (`AppKit.NSView.firstBaselineOffsetFromTop`).
+    open var firstBaselineOffsetFromTop: AtomicGraphics.CGFloat { 0 }
+
+    /// How far the last baseline of the view is above its bottom (`AppKit.NSView.lastBaselineOffsetFromBottom`).
+    open var lastBaselineOffsetFromBottom: AtomicGraphics.CGFloat { 0 }
     #endif
 }
 

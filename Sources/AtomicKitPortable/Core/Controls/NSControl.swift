@@ -39,32 +39,61 @@ open class NSControl: NSView {
         }
     }
 
-    /// El texto que el control muestra o edita (`AppKit.NSControl.stringValue`).
-    ///
-    /// - Note: Pending in AtomicKit: se guarda y se devuelve; el control no dibuja su
-    ///   texto todavía.
+    /// The text the control shows or edits (`AppKit.NSControl.stringValue`). Setting it drops the attributes an
+    /// attributed value brought: the text takes those of the control.
     open var stringValue: String {
-        get { AtomicKitPending.note("NSControl.stringValue"); return pendingStringValue }
+        get { storedAttributedString?.string ?? storedString }
         set {
-            AtomicKitPending.note("NSControl.stringValue")
-            pendingStringValue = newValue
+            storedString = newValue
+            storedAttributedString = nil
+            textDidChangeForDisplay()
         }
     }
 
-    private var pendingLineBreakMode: NSLineBreakMode = .byWordWrapping
+    /// The text as the app gave it in `stringValue`.
+    private var storedString = ""
+    /// The text with attributes, when the app gave it in `attributedStringValue`.
+    private var storedAttributedString: NSAttributedString?
+    /// Whether the text came with its own attributes.
+    package var hasAttributedStringValue: Bool { storedAttributedString != nil }
 
-    /// The rule used to wrap or truncate the control text.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var lineBreakMode: NSLineBreakMode {
-        get {
-            AtomicKitPending.note("NSControl.lineBreakMode")
-            return pendingLineBreakMode
-        }
-        set {
-            AtomicKitPending.note("NSControl.lineBreakMode")
-            pendingLineBreakMode = newValue
-        }
+    /// The rule used to wrap or truncate the text (`AppKit.NSControl.lineBreakMode`).
+    open var lineBreakMode: NSLineBreakMode = .byWordWrapping {
+        didSet { if lineBreakMode != oldValue { textDidChangeForDisplay() } }
+    }
+
+    /// How the lines of the text line up (`AppKit.NSControl.alignment`).
+    open var alignment: NSTextAlignment = .natural {
+        didSet { if alignment != oldValue { textDidChangeForDisplay() } }
+    }
+
+    /// How what the control shows stands out from what is behind it, as AppKit keeps it in the control's cell: a
+    /// table cell view passes on the style of its row.
+    package var cellBackgroundStyle: NSView.BackgroundStyle = .normal {
+        didSet { if cellBackgroundStyle != oldValue { needsDisplay = true } }
+    }
+
+    /// The text, its size or its look changed: the control measures and draws again.
+    package func textDidChangeForDisplay() {
+        invalidateIntrinsicContentSize()
+        needsDisplay = true
+    }
+
+    /// The attributes that text given in `stringValue` takes: the font, and the alignment and line break mode.
+    package var defaultTextAttributes: [NSAttributedString.Key: Any] {
+        let style = NSMutableParagraphStyle()
+        style.alignment = alignment
+        style.lineBreakMode = lineBreakMode
+        var attributes: [NSAttributedString.Key: Any] = [.paragraphStyle: style]
+        if let font { attributes[.font] = font }
+        return attributes
+    }
+
+    /// The size that holds the content within the given size (`AppKit.NSControl.sizeThatFits(_:)`).
+    open func sizeThatFits(_ size: NSSize) -> NSSize {
+        let intrinsic = intrinsicContentSize
+        return NSSize(width: intrinsic.width < 0 ? size.width : min(intrinsic.width, size.width),
+                      height: intrinsic.height < 0 ? size.height : intrinsic.height)
     }
 
     /// The receiver of the control's named action. A nil receiver uses the responder chain.
@@ -123,20 +152,9 @@ open class NSControl: NSView {
         }
     }
 
-    private var pendingFont: NSFont?
-
-    /// The font associated with the control text.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    /// The font of the text (`AppKit.NSControl.font`).
     open var font: NSFont? {
-        get {
-            AtomicKitPending.note("NSControl.font")
-            return pendingFont
-        }
-        set {
-            AtomicKitPending.note("NSControl.font")
-            pendingFont = newValue
-        }
+        didSet { if font !== oldValue { textDidChangeForDisplay() } }
     }
 
     private var pendingControlSize: NSControl.ControlSize = .regular
@@ -155,19 +173,14 @@ open class NSControl: NSView {
         }
     }
 
-    private var pendingAttributedStringValue: NSAttributedString = NSAttributedString(string: "")
-
-    /// The attributed text displayed by the control.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    /// The text with its attributes (`AppKit.NSControl.attributedStringValue`): the one the app gave, or the plain
+    /// text with the attributes of the control.
     open var attributedStringValue: NSAttributedString {
-        get {
-            AtomicKitPending.note("NSControl.attributedStringValue")
-            return pendingAttributedStringValue
-        }
+        get { storedAttributedString ?? NSAttributedString(string: storedString, attributes: defaultTextAttributes) }
         set {
-            AtomicKitPending.note("NSControl.attributedStringValue")
-            pendingAttributedStringValue = newValue
+            storedAttributedString = newValue.copy() as? NSAttributedString ?? newValue
+            storedString = newValue.string
+            textDidChangeForDisplay()
         }
     }
 
@@ -180,8 +193,6 @@ open class NSControl: NSView {
             sendAction(action, to: target)
         }
     }
-
-    private var pendingStringValue = ""
 
     /// Crea el control en el rectángulo dado (`AppKit.NSControl.init(frame:)`).
     public override init(frame: NSRect) {

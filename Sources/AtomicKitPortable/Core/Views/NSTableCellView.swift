@@ -28,8 +28,14 @@ open class NSTableCellView: NSView {
 
     /// How the cell stands out from its row (`AppKit.NSTableCellView.backgroundStyle`): `.emphasized` in a
     /// selected row that has the focus, `.normal` otherwise.
+    /// The cell passes it on to the controls it holds, as AppKit does to their cells: a label then draws its label
+    /// colors in white, and an image view its template images.
     open var backgroundStyle: NSView.BackgroundStyle = .normal {
-        didSet { if backgroundStyle != oldValue { needsDisplay = true } }
+        didSet {
+            guard backgroundStyle != oldValue else { return }
+            for case let control as NSControl in subviews { control.cellBackgroundStyle = backgroundStyle }
+            needsDisplay = true
+        }
     }
 
     /// Creates the view at the given frame (`AppKit.NSTableCellView.init(frame:)`).

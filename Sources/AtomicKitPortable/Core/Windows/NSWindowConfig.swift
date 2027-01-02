@@ -84,6 +84,14 @@ public struct NSColor: Equatable, Hashable, Sendable {
     public let greenComponent: Double
     public let blueComponent: Double
     public let alphaComponent: Double
+    /// What a color of the system is in the dark look, when it changes with the look; the components above are those
+    /// of the light look. Nil for the colors an app makes.
+    let darkVariant: DarkVariant?
+
+    /// The red, green, blue and alpha of a color of the system in the dark look.
+    struct DarkVariant: Hashable, Sendable {
+        let red: Double, green: Double, blue: Double, alpha: Double
+    }
 
     public init(red: Double, green: Double, blue: Double, alpha: Double = 1.0) {
         self.redComponent = red
@@ -91,6 +99,30 @@ public struct NSColor: Equatable, Hashable, Sendable {
         self.blueComponent = blue
         self.alphaComponent = alpha
         self.cgColor = AtomicGraphics.CGColor(red: red, green: green, blue: blue, alpha: alpha)
+        self.darkVariant = nil
+    }
+
+    /// A color of the system that is one thing in the light look and another in the dark, as AppKit's catalog colors
+    /// are.
+    init(light: (Double, Double, Double, Double), dark: (Double, Double, Double, Double)) {
+        self.redComponent = light.0
+        self.greenComponent = light.1
+        self.blueComponent = light.2
+        self.alphaComponent = light.3
+        self.cgColor = AtomicGraphics.CGColor(red: light.0, green: light.1, blue: light.2, alpha: light.3)
+        self.darkVariant = DarkVariant(red: dark.0, green: dark.1, blue: dark.2, alpha: dark.3)
+    }
+
+    /// The color as it is drawn in the light or the dark look: a color of the system takes the components of that
+    /// look, any other stays as it is.
+    package func resolved(dark: Bool) -> NSColor {
+        guard dark, let darkVariant else { return self }
+        return NSColor(red: darkVariant.red, green: darkVariant.green, blue: darkVariant.blue, alpha: darkVariant.alpha)
+    }
+
+    /// A gray of the given whiteness (`AppKit.NSColor.init(white:alpha:)`).
+    public init(white: Double, alpha: Double) {
+        self.init(red: white, green: white, blue: white, alpha: alpha)
     }
 
     public init(srgbRed red: Double, green: Double, blue: Double, alpha: Double = 1.0) {
@@ -102,8 +134,11 @@ public struct NSColor: Equatable, Hashable, Sendable {
     public static let clear = NSColor(red: 0, green: 0, blue: 0, alpha: 0)
     public static let windowBackgroundColor = NSColor(red: 0.95, green: 0.95, blue: 0.95)
     public static let controlAccentColor = NSColor(red: 0.0, green: 0.48, blue: 1.0)
-    public static let labelColor = NSColor(red: 0.1, green: 0.1, blue: 0.1)
-    public static let secondaryLabelColor = NSColor(red: 0.45, green: 0.45, blue: 0.45)
+    // The colors of text, as macOS 15 resolves them in sRGB in the light and the dark look.
+    /// The color of the text of labels (`AppKit.NSColor.labelColor`).
+    public static let labelColor = NSColor(light: (0, 0, 0, 0.847), dark: (1, 1, 1, 0.847))
+    /// The color of less important text (`AppKit.NSColor.secondaryLabelColor`).
+    public static let secondaryLabelColor = NSColor(light: (0, 0, 0, 0.498), dark: (1, 1, 1, 0.549))
     #if !canImport(AppKit)
     public static let controlBackgroundColor = NSColor(red: 1, green: 1, blue: 1, alpha: 0.9999)
     public static let separatorColor = NSColor(red: 0, green: 0, blue: 0, alpha: 0.1)

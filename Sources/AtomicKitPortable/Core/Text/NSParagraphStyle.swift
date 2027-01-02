@@ -6,6 +6,13 @@ import Foundation
 /// - Note: Pending in AtomicKit: Stores paragraph wrapping settings for future layout.
 open class NSParagraphStyle: NSObject {
     fileprivate var pendingLineBreakMode: NSLineBreakMode = .byWordWrapping
+    fileprivate var storedAlignment: NSTextAlignment = .natural
+
+    /// The style text has when it has none (`AppKit.NSParagraphStyle.default`).
+    open class var `default`: NSParagraphStyle { NSParagraphStyle() }
+
+    /// How the lines line up (`AppKit.NSParagraphStyle.alignment`).
+    open var alignment: NSTextAlignment { storedAlignment }
 
     /// The wrapping or truncation rule for the paragraph.
     ///
@@ -20,6 +27,12 @@ open class NSParagraphStyle: NSObject {
 ///
 /// - Note: Pending in AtomicKit: Stores the wrapping mode for future layout.
 open class NSMutableParagraphStyle: NSParagraphStyle {
+    /// How the lines line up (`AppKit.NSMutableParagraphStyle.alignment`).
+    open override var alignment: NSTextAlignment {
+        get { storedAlignment }
+        set { storedAlignment = newValue }
+    }
+
     /// The wrapping or truncation rule for the paragraph.
     ///
     /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.

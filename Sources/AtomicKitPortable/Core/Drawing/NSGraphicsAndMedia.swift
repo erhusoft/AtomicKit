@@ -88,6 +88,10 @@ public final class NSImage: @unchecked Sendable {
     public let nativeImage: AppKit.NSImage?
     #else
     var systemSymbolName: String?
+    /// The size and weight the symbol was asked for, and its color when it has one of its own.
+    var symbolPointSize: Double = 0
+    var symbolWeight: Double = 400
+    var symbolColor: NSColor?
     /// The pixels, from the top: red, green, blue and alpha of each, not premultiplied.
     public private(set) var pixels: [UInt8] = []
     public private(set) var pixelsWide = 0
@@ -171,6 +175,9 @@ public final class NSImage: @unchecked Sendable {
         self.pixelsHigh = side
         self.isTemplate = color == nil
         self.systemSymbolName = name
+        self.symbolPointSize = pointSize
+        self.symbolWeight = weight
+        self.symbolColor = color
         #endif
     }
 
