@@ -612,7 +612,15 @@ open class NSView: NSResponder {
     private func drawContent(_ dirtyRect: NSRect, in target: any D2DRenderTargetBackend, moved: Bool) {
         let context = AtomicGraphics.CGContext(bounds: bounds)
         drawingContext = context
+        #if !canImport(AppKit)
+        // As in AppKit, the view draws with the current graphics context too, whose CGContext is this one.
+        let outer = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: isFlipped)
         draw(dirtyRect)
+        NSGraphicsContext.current = outer
+        #else
+        draw(dirtyRect)
+        #endif
         drawingContext = nil
         let commands = context.drawingCommands
         guard !commands.isEmpty else { return }

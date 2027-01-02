@@ -9,7 +9,8 @@ import AppKit
 
 // MARK: - NSFont
 
-/// The representation of a font in an app (`AppKit.NSFont`).
+#if canImport(AppKit)
+/// The representation of a font in an app (`AppKit.NSFont`). On Windows it is a CTFont (`NSFont.swift`).
 public final class NSFont: @unchecked Sendable {
     public enum Weight: Double, Sendable, Equatable {
         case ultraLight = -0.8
@@ -75,6 +76,7 @@ public final class NSFont: @unchecked Sendable {
     }
     #endif
 }
+#endif
 
 // MARK: - NSImage
 
@@ -198,11 +200,18 @@ public final class NSImage: @unchecked Sendable {
 // MARK: - NSGraphicsContext
 
 /// An object that represents a graphics context (`AppKit.NSGraphicsContext`).
+///
+/// On Windows, while a view draws, `current` is the context whose `cgContext` is the one of AtomicGraphics the view
+/// draws in, as `drawingContext` gives it: in the coordinates of the view from its top, as the context of a flipped
+/// view is on the Mac. What is drawn there, CoreText's lines among it, is what the window shows.
 @MainActor @preconcurrency
 public final class NSGraphicsContext {
     public let isFlipped: Bool
     #if canImport(CoreGraphics)
     public let cgContext: CoreGraphics.CGContext?
+    #else
+    /// The context of AtomicGraphics that is drawn in (`AppKit.NSGraphicsContext.cgContext`).
+    public let cgContext: AtomicGraphics.CGContext
     #endif
     #if canImport(AppKit)
     private let nativeContext: AppKit.NSGraphicsContext?
@@ -221,6 +230,8 @@ public final class NSGraphicsContext {
         self.isFlipped = flipped
         #if canImport(CoreGraphics)
         self.cgContext = nil
+        #else
+        self.cgContext = AtomicGraphics.CGContext(bounds: AtomicGraphics.CGRect(x: 0, y: 0, width: 0, height: 0))
         #endif
         #if canImport(AppKit)
         self.nativeContext = nil
@@ -235,12 +246,22 @@ public final class NSGraphicsContext {
         self.nativeContext = AppKit.NSGraphicsContext(cgContext: cgContext, flipped: flipped)
         #endif
     }
+    #else
+    /// A graphics context over a context of AtomicGraphics (`AppKit.NSGraphicsContext.init(cgContext:flipped:)`).
+    public init(cgContext: AtomicGraphics.CGContext, flipped: Bool) {
+        self.isFlipped = flipped
+        self.cgContext = cgContext
+    }
     #endif
 
+    /// Saves the state of the current context, and the current context, until `restoreGraphicsState()`
+    /// (`AppKit.NSGraphicsContext.saveGraphicsState()`).
     public static func saveGraphicsState() {
         stack.append(current)
         #if canImport(AppKit)
         AppKit.NSGraphicsContext.saveGraphicsState()
+        #elseif !canImport(CoreGraphics)
+        current?.cgContext.saveGState()
         #endif
     }
 
@@ -250,6 +271,17 @@ public final class NSGraphicsContext {
         #endif
         if let previous = stack.popLast() {
             current = previous
+            #if !canImport(AppKit) && !canImport(CoreGraphics)
+            previous?.cgContext.restoreGState()
+            #endif
         }
     }
+
+    #if !canImport(CoreGraphics)
+    /// Saves the state of this context (`AppKit.NSGraphicsContext.saveGraphicsState()`).
+    public func saveGraphicsState() { cgContext.saveGState() }
+
+    /// Brings back the state saved last (`AppKit.NSGraphicsContext.restoreGraphicsState()`).
+    public func restoreGraphicsState() { cgContext.restoreGState() }
+    #endif
 }
