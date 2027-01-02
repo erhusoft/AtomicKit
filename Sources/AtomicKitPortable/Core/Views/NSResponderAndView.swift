@@ -238,6 +238,20 @@ open class NSView: NSResponder {
 #endif
 
     #if !canImport(AppKit)
+    /// The constraints the view holds, as `constraints` gives them.
+    var heldConstraints: [NSLayoutConstraint] = []
+    /// How many constraints all views hold: with none, nothing has to be solved when views change size.
+    static var heldConstraintCount = 0
+
+    /// What `intrinsicContentSize` gives for a measure the content does not ask for (`AppKit.NSView.noIntrinsicMetric`).
+    public static let noIntrinsicMetric: AtomicGraphics.CGFloat = -1
+
+    /// The size the content of the view asks for, or `noIntrinsicMetric` where it asks for none
+    /// (`AppKit.NSView.intrinsicContentSize`). Constraints that leave a measure open take it.
+    open var intrinsicContentSize: NSSize {
+        NSSize(width: NSView.noIntrinsicMetric, height: NSView.noIntrinsicMetric)
+    }
+
     /// The name of the view, with which a table hands it out again (`AppKit.NSView.identifier`).
     open var identifier: NSUserInterfaceItemIdentifier?
 
@@ -312,6 +326,7 @@ open class NSView: NSResponder {
             if frame.size != oldValue.size {
                 #if !canImport(AppKit)
                 resizeSubviews(withOldSize: oldValue.size)
+                applyConstraints()
                 #endif
                 layout()
             }
@@ -527,6 +542,9 @@ open class NSView: NSResponder {
         guard needsLayout else { return }
         if layoutPending {
             needsLayout = false   // lets the views that hold it know this one is done
+            #if !canImport(AppKit)
+            applyConstraints()
+            #endif
             layout()
         }
         for subview in subviews where subview.needsLayout {
