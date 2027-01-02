@@ -83,6 +83,11 @@ open class NSTableRowView: NSView {
         self.init(frame: .zero)
     }
 
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSTableRowView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
     private func appearanceDidChange() {
         let style = interiorBackgroundStyle
         for case let cell as NSTableCellView in cellViews where cell.backgroundStyle != style {

@@ -42,6 +42,11 @@ open class NSPopUpButton: NSButton {
         self.init(frame: .zero, pullsDown: false)
     }
 
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSPopUpButton.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
     /// Selects a menu item.
     ///
     /// - Note: Pending in AtomicKit: Stores the selected item without updating a native menu.

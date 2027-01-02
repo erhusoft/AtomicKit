@@ -46,6 +46,12 @@ open class NSClipView: NSView {
         clipsToBounds = true
     }
 
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSClipView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        clipsToBounds = true
+    }
+
     /// The frame of the document, in the coordinates of the viewport (`AppKit.NSClipView.documentRect`).
     open var documentRect: NSRect { documentView?.frame ?? bounds }
 

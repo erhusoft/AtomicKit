@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 import AtomicGraphics
 @testable import AtomicKitPortable
@@ -20,6 +21,7 @@ import AtomicKit
         self.overflow = overflow
         super.init(frame: frame)
     }
+    required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = drawingContext else { return }

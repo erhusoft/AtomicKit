@@ -84,6 +84,11 @@ open class NSOutlineView: NSTableView {
         super.init(frame: frameRect)
     }
 
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSOutlineView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
     override func postColumnDidResize(_ column: NSTableColumn) {
         let notification = Notification(name: NSOutlineView.columnDidResizeNotification, object: self,
                                         userInfo: ["NSTableColumn": column])

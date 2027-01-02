@@ -39,5 +39,10 @@ open class NSScroller: NSControl {
     public override init(frame frameRect: NSRect = .zero) {
         super.init(frame: frameRect)
     }
+
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSScroller.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
 }
 #endif

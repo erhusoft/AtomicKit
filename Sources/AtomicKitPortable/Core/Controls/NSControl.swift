@@ -187,5 +187,10 @@ open class NSControl: NSView {
     public override init(frame: NSRect) {
         super.init(frame: frame)
     }
+
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSControl.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
 }
 #endif

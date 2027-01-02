@@ -70,6 +70,11 @@ open class NSVisualEffectView: NSView {
         super.init(frame: frame)
     }
 
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSVisualEffectView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
     /// The window that was told of this view the last time, to tell it again when the view leaves.
     private weak var toldWindow: NSWindow?
 

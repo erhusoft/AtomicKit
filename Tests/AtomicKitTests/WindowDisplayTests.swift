@@ -1,4 +1,5 @@
 #if !canImport(AppKit)
+import Foundation
 import Testing
 import WinSDK
 import AtomicGraphics
@@ -27,6 +28,7 @@ enum Desktop {
         self.color = color
         super.init(frame: frame)
     }
+    required init?(coder: NSCoder) { nil }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = drawingContext else { return }

@@ -94,6 +94,11 @@ open class NSTextField: NSControl {
     public override init(frame: NSRect) {
         super.init(frame: frame)
     }
+
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSTextField.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
 }
 
 /// Un campo de texto de búsqueda, con la lupa y el botón de limpiar
@@ -119,6 +124,11 @@ open class NSSearchField: NSTextField {
     /// (`AppKit.NSSearchField.init(frame:)`).
     public override init(frame: NSRect) {
         super.init(frame: frame)
+    }
+
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSSearchField.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
     }
 }
 #endif

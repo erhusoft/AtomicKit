@@ -60,6 +60,8 @@ struct TextPicture {
         self.origin = origin
         super.init(frame: NSRect(origin: .zero, size: size))
     }
+
+    required init?(coder: NSCoder) { nil }
     override var isFlipped: Bool { true }
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }

@@ -85,5 +85,10 @@ open class NSButton: NSControl {
         self.pendingTitle = ""
         super.init(frame: frame)
     }
+
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSButton.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
 }
 #endif

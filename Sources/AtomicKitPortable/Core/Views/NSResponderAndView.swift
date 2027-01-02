@@ -391,6 +391,16 @@ open class NSView: NSResponder {
         super.init()
     }
 
+    #if !canImport(AppKit)
+    /// A view read from an archive (`AppKit.NSView.init(coder:)`). Nothing is read: it is there, required as in
+    /// AppKit, so that views written for AppKit, which declare and call it, compile unchanged; the view starts with a
+    /// zero frame.
+    public required init?(coder: NSCoder) {
+        self.frame = .zero
+        super.init()
+    }
+    #endif
+
     // MARK: Hierarchy
 
     /// Whether the view is not drawn and takes no events, nor are its subviews (`AppKit.NSView.isHidden`).
@@ -660,5 +670,14 @@ open class NSView: NSResponder {
 
     open var isFlipped: Bool { false }
     open var fittingSize: NSSize { frame.size }
+
+    #if !canImport(AppKit)
+    /// Whether the view paints every pixel of its bounds, so what is behind it need not be drawn
+    /// (`AppKit.NSView.isOpaque`).
+    open var isOpaque: Bool { false }
+
+    /// The view is about to be handed out again by whoever reuses views (`AppKit.NSView.prepareForReuse()`).
+    open func prepareForReuse() {}
+    #endif
 }
 

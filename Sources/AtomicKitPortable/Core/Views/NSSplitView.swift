@@ -88,6 +88,11 @@ open class NSSplitView: NSView {
         super.init(frame: frameRect)
     }
 
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSSplitView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
     /// Where each divider was put, along the axis of the split view.
     private var dividerPositions: [Int: AtomicGraphics.CGFloat] = [:]
 

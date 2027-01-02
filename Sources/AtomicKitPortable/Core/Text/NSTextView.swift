@@ -60,5 +60,10 @@ open class NSTextView: NSText {
     public override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
     }
+
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSTextView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
 }
 #endif

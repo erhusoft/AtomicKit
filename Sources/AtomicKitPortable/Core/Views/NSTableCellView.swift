@@ -41,5 +41,10 @@ open class NSTableCellView: NSView {
     public convenience init() {
         self.init(frame: .zero)
     }
+
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSTableCellView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
 }
 #endif

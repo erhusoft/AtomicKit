@@ -24,6 +24,7 @@ import AtomicKit
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
     }
+    required init?(coder: NSCoder) { nil }
     override var intrinsicContentSize: AtomicKitPortable.NSSize { size }
 }
 

@@ -129,6 +129,13 @@ open class NSScrollView: NSView {
         tile()
     }
 
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSScrollView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        addSubview(contentView)
+        tile()
+    }
+
     /// Places the content view and the scrollers (`AppKit.NSScrollView.tile()`). The content view fills the scroll
     /// view, less the band of a legacy vertical scroller.
     open func tile() {

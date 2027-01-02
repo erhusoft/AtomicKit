@@ -60,5 +60,10 @@ open class NSImageView: NSControl {
         AtomicKitPending.note("NSImageView.init(frame:)")
         super.init(frame: frameRect)
     }
+
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSImageView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
 }
 #endif

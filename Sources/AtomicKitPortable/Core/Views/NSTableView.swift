@@ -180,6 +180,11 @@ open class NSTableView: NSControl {
         self.init(frame: .zero)
     }
 
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSTableView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
     open override var acceptsFirstResponder: Bool { true }
     open override var isFlipped: Bool { true }
 
@@ -1002,6 +1007,11 @@ open class NSTableHeaderView: NSView {
     /// Creates a view with a zero frame.
     public convenience init() {
         self.init(frame: .zero)
+    }
+
+    /// The view read from an archive, as AppKit requires of every view (`AppKit.NSTableHeaderView.init(coder:)`).
+    public required init?(coder: NSCoder) {
+        super.init(coder: coder)
     }
 }
 #endif
