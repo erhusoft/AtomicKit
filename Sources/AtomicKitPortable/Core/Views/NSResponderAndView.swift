@@ -192,15 +192,103 @@ open class NSView: NSResponder {
     /// The drop is over.
     open func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {}
 
-    /// Scrolls so the point aligns with the visible origin.
-    ///
-    /// - Note: Pending in AtomicKit: Requires a scrolling container.
+    /// The closest clip view that holds this view, as the content view of a scroll view holds its document.
+    var enclosingClipView: NSClipView? {
+        var ancestor = superview
+        while let view = ancestor {
+            if let clipView = view as? NSClipView { return clipView }
+            ancestor = view.superview
+        }
+        return nil
+    }
+
+    /// Scrolls the closest clip view that holds this view so that `point` of this view shows at the origin of its
+    /// bounds, as far as the document lets it (`AppKit.NSView.scroll(_:)`).
     open func scroll(_ point: NSPoint) {
-        AtomicKitPending.note("NSView.scroll(_:)")
+        guard let clipView = enclosingClipView else { return }
+        let target = clipView.convert(point, from: self)
+        let bounds = clipView.bounds
+        let constrained = clipView.constrainBoundsRect(NSRect(origin: target, size: bounds.size))
+        clipView.scroll(to: constrained.origin)
+    }
+
+    /// Scrolls the closest clip view the least it takes for `rect` of this view to show, whole if it fits
+    /// (`AppKit.NSView.scrollToVisible(_:)`). Returns whether it scrolled.
+    @discardableResult
+    open func scrollToVisible(_ rect: NSRect) -> Bool {
+        guard let clipView = enclosingClipView else { return false }
+        let wanted = clipView.convert(rect, from: self)
+        let shown = clipView.bounds
+        var origin = shown.origin
+        if wanted.minY < shown.minY || wanted.height > shown.height {
+            origin.y = wanted.minY
+        } else if wanted.maxY > shown.maxY {
+            origin.y = wanted.maxY - shown.height
+        }
+        if wanted.minX < shown.minX || wanted.width > shown.width {
+            origin.x = wanted.minX
+        } else if wanted.maxX > shown.maxX {
+            origin.x = wanted.maxX - shown.width
+        }
+        let constrained = clipView.constrainBoundsRect(NSRect(origin: origin, size: shown.size)).origin
+        guard constrained != shown.origin else { return false }
+        clipView.scroll(to: constrained)
+        return true
     }
 #endif
 
     #if !canImport(AppKit)
+    /// The name of the view, with which a table hands it out again (`AppKit.NSView.identifier`).
+    open var identifier: NSUserInterfaceItemIdentifier?
+
+    /// How the view follows a change of size of its superview (`AppKit.NSView.AutoresizingMask`).
+    public struct AutoresizingMask: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let none = AutoresizingMask([])
+        public static let minXMargin = AutoresizingMask(rawValue: 1)
+        public static let width = AutoresizingMask(rawValue: 2)
+        public static let maxXMargin = AutoresizingMask(rawValue: 4)
+        public static let minYMargin = AutoresizingMask(rawValue: 8)
+        public static let height = AutoresizingMask(rawValue: 16)
+        public static let maxYMargin = AutoresizingMask(rawValue: 32)
+    }
+
+    /// How the view follows a change of size of its superview (`AppKit.NSView.autoresizingMask`). The coordinates
+    /// here start at the top, so `minYMargin` is the margin above the view.
+    open var autoresizingMask: NSView.AutoresizingMask = []
+
+    /// Whether a change of size moves the subviews by their masks (`AppKit.NSView.autoresizesSubviews`).
+    open var autoresizesSubviews: Bool = true
+
+    /// The size changed from `oldSize`: each subview follows it by its mask (`AppKit.NSView.resizeSubviews(withOldSize:)`).
+    open func resizeSubviews(withOldSize oldSize: NSSize) {
+        guard autoresizesSubviews else { return }
+        for subview in subviews where !subview.autoresizingMask.isEmpty {
+            subview.resize(withOldSuperviewSize: oldSize)
+        }
+    }
+
+    /// The superview changed size from `oldSize`: the view follows by its mask
+    /// (`AppKit.NSView.resize(withOldSuperviewSize:)`). What grows or shrinks is shared by the flexible parts.
+    open func resize(withOldSuperviewSize oldSize: NSSize) {
+        guard let superview else { return }
+        let newSize = superview.frame.size
+        func follow(_ origin: Double, _ length: Double, _ delta: Double,
+                    _ low: Bool, _ flexible: Bool, _ high: Bool) -> (Double, Double) {
+            let parts = [low, flexible, high].filter { $0 }.count
+            guard parts > 0, delta != 0 else { return (origin, length) }
+            let share = delta / Double(parts)
+            return (origin + (low ? share : 0), max(0, length + (flexible ? share : 0)))
+        }
+        let mask = autoresizingMask
+        let (x, width) = follow(frame.minX, frame.width, newSize.width - oldSize.width,
+                                mask.contains(.minXMargin), mask.contains(.width), mask.contains(.maxXMargin))
+        let (y, height) = follow(frame.minY, frame.height, newSize.height - oldSize.height,
+                                 mask.contains(.minYMargin), mask.contains(.height), mask.contains(.maxYMargin))
+        frame = NSRect(x: x, y: y, width: width, height: height)
+    }
+
     var attachedGestureRecognizers: [NSGestureRecognizer] = []
     /// The pasteboard types the view takes as drops (`AppKit.NSView.registeredDraggedTypes`).
     public internal(set) var registeredDraggedTypes: [NSPasteboard.PasteboardType] = []
@@ -222,11 +310,31 @@ open class NSView: NSResponder {
             // of size lays this one out at once, as it always has here.
             needsLayout = true
             if frame.size != oldValue.size {
+                #if !canImport(AppKit)
+                resizeSubviews(withOldSize: oldValue.size)
+                #endif
                 layout()
             }
         }
     }
-    public var bounds: NSRect { NSRect(origin: .zero, size: frame.size) }
+    /// The rectangle of the view in its own coordinates (`AppKit.NSView.bounds`). Its origin is the point of the view
+    /// that shows at the top-left corner of its frame: a clip view moves it to scroll what it holds. Setting it moves
+    /// that origin only; the size always follows the frame.
+    open var bounds: NSRect {
+        get { NSRect(origin: boundsOrigin, size: frame.size) }
+        set { setBoundsOrigin(newValue.origin) }
+    }
+
+    /// The point of the view's own coordinates at the top-left corner of its frame.
+    package private(set) var boundsOrigin: NSPoint = .zero
+
+    /// Moves the origin of the bounds, so what the view draws and holds moves the other way
+    /// (`AppKit.NSView.setBoundsOrigin(_:)`).
+    open func setBoundsOrigin(_ newOrigin: NSPoint) {
+        guard newOrigin != boundsOrigin else { return }
+        boundsOrigin = newOrigin
+        needsDisplay = true
+    }
     /// The views this one holds, back to front. Whoever assigns them keeps the hierarchy: what came out is untied,
     /// and what came in is tied to this view, its window and its responder chain.
     public var subviews: [NSView] = [] {
@@ -324,7 +432,9 @@ open class NSView: NSResponder {
     /// window.
     package var frameInWindow: NSRect {
         guard let superview else { return frame }
-        return NSRect(x: superview.frameInWindow.minX + frame.minX, y: superview.frameInWindow.minY + frame.minY,
+        let holder = superview.frameInWindow
+        return NSRect(x: holder.minX + frame.minX - superview.boundsOrigin.x,
+                      y: holder.minY + frame.minY - superview.boundsOrigin.y,
                       width: frame.width, height: frame.height)
     }
 
@@ -335,7 +445,8 @@ open class NSView: NSResponder {
     open var visibleRect: NSRect {
         guard let superview, superview.clipsToBounds else { return bounds }
         let shown = superview.visibleRect
-        let inBounds = NSRect(x: shown.minX - frame.minX, y: shown.minY - frame.minY, width: shown.width, height: shown.height)
+        let inBounds = NSRect(x: shown.minX - frame.minX + boundsOrigin.x, y: shown.minY - frame.minY + boundsOrigin.y,
+                              width: shown.width, height: shown.height)
         let x = max(bounds.minX, inBounds.minX), y = max(bounds.minY, inBounds.minY)
         return NSRect(x: x, y: y,
                       width: max(0, min(bounds.maxX, inBounds.maxX) - x),
@@ -346,7 +457,7 @@ open class NSView: NSResponder {
     /// this one is hidden. `point` is in the coordinates of the superview, as the frame is
     /// (`AppKit.NSView.hitTest(_:)`).
     open func hitTest(_ point: NSPoint) -> NSView? {
-        let local = NSPoint(x: point.x - frame.minX, y: point.y - frame.minY)
+        let local = NSPoint(x: point.x - frame.minX + boundsOrigin.x, y: point.y - frame.minY + boundsOrigin.y)
         guard !isHidden, bounds.contains(local) else { return nil }
         for subview in subviews.reversed() {
             if let hit = subview.hitTest(local) { return hit }
@@ -357,14 +468,21 @@ open class NSView: NSResponder {
     /// Where `point` of `view` is in this view. With `nil`, the point is where the window draws it
     /// (`AppKit.NSView.convert(_:from:)`).
     open func convert(_ point: NSPoint, from view: NSView?) -> NSPoint {
-        let fromX = view?.frameInWindow.minX ?? 0, fromY = view?.frameInWindow.minY ?? 0
-        return NSPoint(x: point.x + fromX - frameInWindow.minX, y: point.y + fromY - frameInWindow.minY)
+        var inWindow = point
+        if let view {
+            inWindow = NSPoint(x: point.x - view.boundsOrigin.x + view.frameInWindow.minX,
+                               y: point.y - view.boundsOrigin.y + view.frameInWindow.minY)
+        }
+        let place = frameInWindow
+        return NSPoint(x: inWindow.x - place.minX + boundsOrigin.x, y: inWindow.y - place.minY + boundsOrigin.y)
     }
 
     /// Where `point` of this view is in `view`. With `nil`, it is where the window draws it
     /// (`AppKit.NSView.convert(_:to:)`).
     open func convert(_ point: NSPoint, to view: NSView?) -> NSPoint {
-        guard let view else { return NSPoint(x: point.x + frameInWindow.minX, y: point.y + frameInWindow.minY) }
+        guard let view else {
+            return NSPoint(x: point.x - boundsOrigin.x + frameInWindow.minX, y: point.y - boundsOrigin.y + frameInWindow.minY)
+        }
         return view.convert(point, from: self)
     }
 
@@ -449,9 +567,13 @@ open class NSView: NSResponder {
         // The clip of a view nothing holds is its frame, for it draws in the coordinates of the window; the one of a
         // view a superview draws is its bounds, in the coordinates the target draws in already.
         let clipped = clipsToBounds
-        if clipped { target.pushClip(rect: moved ? bounds : frame) }
+        if clipped { target.pushClip(rect: moved ? NSRect(origin: .zero, size: frame.size) : frame) }
         let group = alphaValue < 1
         if group { target.pushOpacity(alphaValue) }
+        // What the view draws and holds is in the coordinates of its bounds, whose origin shows at the corner of the
+        // frame: a view whose bounds moved, as a clip view that scrolls, draws it all moved the other way.
+        let shifted = boundsOrigin != .zero
+        if shifted { target.pushTranslation(dx: -boundsOrigin.x, dy: -boundsOrigin.y) }
         drawContent(dirtyRect, in: target, moved: moved)
         for subview in subviews where !subview.isHidden {
             // One that nothing holds draws at its frame, and holds its subviews from there; one that a superview
@@ -461,6 +583,7 @@ open class NSView: NSResponder {
             subview.display(subview.visibleRect, in: target, moved: true)
             target.popTranslation()
         }
+        if shifted { target.popTranslation() }
         if group { target.popOpacity() }
         if clipped { target.popClip() }
     }

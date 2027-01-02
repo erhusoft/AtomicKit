@@ -28,8 +28,11 @@ private final class _NativeAppKitViewProxy: NSView {
     }
 
     override var bounds: NSRect {
-        let b = nativeView.bounds
-        return NSRect(x: Double(b.origin.x), y: Double(b.origin.y), width: Double(b.size.width), height: Double(b.size.height))
+        get {
+            let b = nativeView.bounds
+            return NSRect(x: Double(b.origin.x), y: Double(b.origin.y), width: Double(b.size.width), height: Double(b.size.height))
+        }
+        set { nativeView.setBoundsOrigin(CGPoint(x: newValue.origin.x, y: newValue.origin.y)) }
     }
 
     override func layout() {

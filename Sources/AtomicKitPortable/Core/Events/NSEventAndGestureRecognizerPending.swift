@@ -38,11 +38,8 @@ extension NSView {
     }
 
     package func actionLocation(fromWindow point: NSPoint) -> NSPoint {
-        ActionDispatcher.chain(startingAt: self, next: { ($0 as? NSView)?.nextResponder })
-            .compactMap { $0 as? NSView }
-            .reduce(point) { point, view in
-                NSPoint(x: point.x - view.frame.origin.x, y: point.y - view.frame.origin.y)
-            }
+        // The frames up the hierarchy, less what each view scrolled its bounds.
+        convert(point, from: nil)
     }
 
     func actionHitView(at point: NSPoint) -> NSView {
