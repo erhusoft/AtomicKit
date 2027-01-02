@@ -24,6 +24,8 @@ package enum Win32Backend {
         NSEvent.cursorLocationSource = { WindowsApplicationPlatform.cursorLocation() }
         NSEvent.modifierFlagsSource = { WindowsEventLoop.modifiers }
         NSWorkspace.accessibilityDisplay = Win32AccessibilityDisplay()
+        // The fonts CoreText takes by itself, for characters a font lacks, are NSFonts, as on the Mac.
+        NSFont.makeCoreTextFontsNSFonts()
     }
 }
 

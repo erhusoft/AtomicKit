@@ -3,7 +3,9 @@ import AtomicGraphics
 
 import Foundation
 @_exported import AtomicGraphics
-@_exported import AtomicText
+// AtomicText is not handed on: its old CTFont, CTLine and CTRun would hide those of AtomicCoreText, which AtomicKit
+// hands on instead, as AppKit hands on CoreText.
+import AtomicText
 
 public typealias NSRect = AtomicGraphics.CGRect
 public typealias NSPoint = AtomicGraphics.CGPoint

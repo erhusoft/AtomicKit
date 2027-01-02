@@ -75,6 +75,8 @@ let package = Package(
                 "AtomicUniformTypeIdentifiers",
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicText", package: "AtomicText"),
+                // CoreText's API: on the Mac CoreText itself, on Windows made over DirectWrite. NSFont is a CTFont.
+                .product(name: "AtomicCoreText", package: "AtomicText"),
             ],
             path: "Sources/AtomicKitPortable",
             swiftSettings: [

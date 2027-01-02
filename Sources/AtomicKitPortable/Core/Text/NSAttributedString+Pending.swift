@@ -1,5 +1,6 @@
 #if !canImport(AppKit)
 import Foundation
+import AtomicCoreText
 
 // MARK: - Claves de atributos y dibujo (AppKit)
 
@@ -15,7 +16,24 @@ extension NSAttributedString.Key {
     /// - Note: Pending in AtomicKit: la clave lleva su valor real de AppKit, pero nada
     ///   la lee todavía.
     public static let foregroundColor = NSAttributedString.Key(rawValue: "NSColor")
+
+    /// How far apart the characters are moved, in points (`AppKit.NSAttributedString.Key.kern`).
+    public static let kern = NSAttributedString.Key(rawValue: "NSKern")
+    /// Which ligatures are used (`AppKit.NSAttributedString.Key.ligature`).
+    public static let ligature = NSAttributedString.Key(rawValue: "NSLigature")
+    /// The color behind the text (`AppKit.NSAttributedString.Key.backgroundColor`).
+    public static let backgroundColor = NSAttributedString.Key(rawValue: "NSBackgroundColor")
+    /// How the text is underlined (`AppKit.NSAttributedString.Key.underlineStyle`).
+    public static let underlineStyle = NSAttributedString.Key(rawValue: "NSUnderline")
+    /// The color of the underline (`AppKit.NSAttributedString.Key.underlineColor`).
+    public static let underlineColor = NSAttributedString.Key(rawValue: "NSUnderlineColor")
+    // `.paragraphStyle` ("NSParagraphStyle") is with NSParagraphStyle.
+    /// How far the text goes up from the baseline, in points (`AppKit.NSAttributedString.Key.baselineOffset`).
+    public static let baselineOffset = NSAttributedString.Key(rawValue: "NSBaselineOffset")
 }
+
+// CoreText paints text in the NSColor of `.foregroundColor`, as on the Mac.
+extension NSColor: CTColorProviding {}
 
 extension NSAttributedString {
     /// Dibuja el texto en el punto dado, con la fuente y color de sus atributos

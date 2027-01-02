@@ -3,49 +3,26 @@ import Foundation
 import AppKit
 #endif
 
+#if canImport(AppKit)
 // MARK: - NSFont metrics and monospaced font
+// On Windows these are members of NSFont itself (`NSFont.swift`).
 
 extension NSFont {
     /// Returns the monospaced system font at `fontSize` and `weight` (`AppKit.NSFont.monospacedSystemFont(ofSize:weight:)`).
     public static func monospacedSystemFont(ofSize fontSize: Double, weight: Weight) -> NSFont {
-        let isBold = weight.rawValue >= Weight.bold.rawValue
-        #if canImport(AppKit)
-        return NSFont(name: "Menlo", size: fontSize, weight: weight, isBold: isBold)
-        #else
-        return NSFont(name: "Consolas", size: fontSize, weight: weight, isBold: isBold)
-        #endif
+        NSFont(name: "Menlo", size: fontSize, weight: weight, isBold: weight.rawValue >= Weight.bold.rawValue)
     }
 
     /// Whether the font has fixed-width glyphs (`AppKit.NSFont.isFixedPitch`).
-    public var isFixedPitch: Bool {
-        #if canImport(AppKit)
-        return nativeFont.isFixedPitch
-        #else
-        let lower = fontName.lowercased()
-        return lower.contains("mono") || lower.contains("consolas") || lower.contains("courier")
-            || lower.contains("menlo") || lower.contains("monaco") || lower.contains("cascadia")
-            || lower.contains("fira code") || lower.contains("jetbrains")
-        #endif
-    }
+    public var isFixedPitch: Bool { nativeFont.isFixedPitch }
 
     /// The number of glyphs in the font (`AppKit.NSFont.numberOfGlyphs`).
-    public var numberOfGlyphs: Int {
-        #if canImport(AppKit)
-        return nativeFont.numberOfGlyphs
-        #else
-        return 0
-        #endif
-    }
+    public var numberOfGlyphs: Int { nativeFont.numberOfGlyphs }
 
     /// The font family name (`AppKit.NSFont.familyName`).
-    public var familyName: String? {
-        #if canImport(AppKit)
-        return nativeFont.familyName ?? fontName
-        #else
-        return fontName
-        #endif
-    }
+    public var familyName: String? { nativeFont.familyName ?? fontName }
 }
+#endif
 
 // MARK: - Pending members of NSColor
 
