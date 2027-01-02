@@ -192,13 +192,13 @@ private let rightKey = (UInt16(124), NSRightArrowFunctionKey)
 
 /// A list whose delegate gives the height of each row.
 @MainActor private final class SizedListSource: NSObject, NSTableViewDataSource, NSTableViewDelegate {
-    var heights: [Double]
+    var heights: [CGFloat]
     var asked: [Int] = []
-    init(_ heights: [Double]) { self.heights = heights }
+    init(_ heights: [CGFloat]) { self.heights = heights }
 
     func numberOfRows(in tableView: NSTableView) -> Int { heights.count }
 
-    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> Double {
+    func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
         asked.append(row)
         return heights[row]
     }
@@ -291,7 +291,7 @@ struct TableAppKitAPITests {
     /// Mirrors `NativeMacTableTests.tableGeometryFollowsTheStyle()`.
     @Test func tableGeometryFollowsTheStyle() {
         // style, column x, column width, row 0 y, cell x
-        let expected: [(NSTableView.Style, Double, Double, Double, Double)] = [
+        let expected: [(NSTableView.Style, CGFloat, CGFloat, CGFloat, CGFloat)] = [
             (.inset, 10, 112, 10, 16), (.fullWidth, 0, 112, 0, 6), (.plain, 0, 117, 0, 8),
         ]
         for (style, columnX, columnWidth, rowY, cellX) in expected {
@@ -353,7 +353,7 @@ struct TableAppKitAPITests {
         #expect(outline.frameOfOutlineCell(atRow: 2) == NSRect(x: 25, y: 58, width: 13, height: 24))
         #expect(outline.frameOfOutlineCell(atRow: 1) == .zero)
         for row in 0..<outline.numberOfRows {
-            let level = Double(outline.level(forRow: row))
+            let level = CGFloat(outline.level(forRow: row))
             let cell = outline.frameOfCell(atColumn: 0, row: row)
             #expect(cell.minX == columnX + 15 + level * 13, "row \(row)")
             #expect(cell.maxX == columnX + column.width + 6, "row \(row)")
@@ -692,7 +692,7 @@ struct TableAppKitAPITests {
 
     /// Mirrors `NativeMacTableTests.columnsFollowTheWidthOfTheScrollView()`.
     @Test func columnsFollowTheWidthOfTheScrollView() {
-        for (style, filled) in [(NSTableView.Style.inset, Double(218)), (.fullWidth, 238), (.plain, 233)] {
+        for (style, filled) in [(NSTableView.Style.inset, CGFloat(218)), (.fullWidth, 238), (.plain, 233)] {
             let source = ListSource(3)
             let table = NSTableView()
             table.style = style
@@ -898,7 +898,7 @@ struct TableAppKitAPITests {
             func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
                 !((item as? TreeItem)?.children.isEmpty ?? true)
             }
-            func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> Double {
+            func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
                 heightsAsked += 1
                 return (item as? TreeItem)?.children.isEmpty == false ? 30 : 20
             }

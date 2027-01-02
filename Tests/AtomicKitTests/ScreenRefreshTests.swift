@@ -21,7 +21,7 @@ import AtomicKit
         #expect(EnumDisplaySettingsW(nil, DWORD(bitPattern: -1), &mode))
         let expected = mode.dmDisplayFrequency > 1 ? Int(mode.dmDisplayFrequency) : 60
         #expect(screen.maximumFramesPerSecond == expected)
-        #expect(screen.frame.width == Double(GetSystemMetrics(SM_CXSCREEN)))
+        #expect(screen.frame.width == CGFloat(GetSystemMetrics(SM_CXSCREEN)))
     }
 }
 #endif

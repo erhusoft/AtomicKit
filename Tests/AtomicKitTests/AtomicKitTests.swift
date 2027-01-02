@@ -122,8 +122,8 @@ struct AtomicKitTests {
         #expect(IsZoomed(hwnd))
 
         // 3. Simular ciclo WM_SIZE a tamaño maximizado
-        let maxW: Double = 1920.0
-        let maxH: Double = 1080.0
+        let maxW: CGFloat = 1920.0
+        let maxH: CGFloat = 1080.0
         let lParamMax = LPARAM((Int(maxH) << 16) | (Int(maxW) & 0xFFFF))
         _ = SendMessageW(hwnd, UINT(WM_SIZE), WPARAM(2 /* SIZE_MAXIMIZED */), lParamMax)
         #expect(window.frame.size.width == maxW)
@@ -138,8 +138,8 @@ struct AtomicKitTests {
         #expect(!IsZoomed(hwnd))
 
         // 6. Simular ciclo WM_SIZE a tamaño restaurado
-        let normalW: Double = 800.0
-        let normalH: Double = 600.0
+        let normalW: CGFloat = 800.0
+        let normalH: CGFloat = 600.0
         let lParamNormal = LPARAM((Int(normalH) << 16) | (Int(normalW) & 0xFFFF))
         _ = SendMessageW(hwnd, UINT(WM_SIZE), WPARAM(0 /* SIZE_RESTORED */), lParamNormal)
         #expect(window.frame.size.width == normalW)
