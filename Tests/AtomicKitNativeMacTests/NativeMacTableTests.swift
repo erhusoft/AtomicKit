@@ -150,6 +150,13 @@ private let rightKey = (UInt16(124), NSRightArrowFunctionKey)
         let table = notification.object as! NSTableView
         log.append("selected\(Array(table.selectedRowIndexes)) last=\(table.selectedRow)")
     }
+
+    /// As the find navigator does: the heights follow the width of the column.
+    func tableViewColumnDidResize(_ notification: Notification) {
+        let table = notification.object as! NSTableView
+        log.append("resized \(table.tableColumns[0].width)")
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows))
+    }
 }
 
 /// A list whose delegate gives the height of each row.
@@ -655,9 +662,11 @@ struct NativeMacTableTests {
             layout(scrollView)
             #expect(table.tableColumns[0].width == filled, "\(style)")
             #expect(table.frame.width == 250, "\(style)")
+            #expect(source.log == ["resized \(filled)"], "\(style)")
             scrollView.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
             layout(scrollView)
             #expect(table.tableColumns[0].width == filled - 150, "\(style)")
+            #expect(source.log == ["resized \(filled)", "resized \(filled - 150)"], "\(style)")
         }
     }
 

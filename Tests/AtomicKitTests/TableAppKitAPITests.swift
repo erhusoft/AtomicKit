@@ -181,6 +181,13 @@ private let rightKey = (UInt16(124), NSRightArrowFunctionKey)
         let table = notification.object as! NSTableView
         log.append("selected\(Array(table.selectedRowIndexes)) last=\(table.selectedRow)")
     }
+
+    /// As the find navigator does: the heights follow the width of the column.
+    func tableViewColumnDidResize(_ notification: Notification) {
+        let table = notification.object as! NSTableView
+        log.append("resized \(table.tableColumns[0].width)")
+        table.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<table.numberOfRows))
+    }
 }
 
 /// A list whose delegate gives the height of each row.
@@ -700,9 +707,11 @@ struct TableAppKitAPITests {
             layout(scrollView)
             #expect(table.tableColumns[0].width == filled, "\(style)")
             #expect(table.frame.width == 250, "\(style)")
+            #expect(source.log == ["resized \(filled)"], "\(style)")
             scrollView.frame = NSRect(x: 0, y: 0, width: 100, height: 100)
             layout(scrollView)
             #expect(table.tableColumns[0].width == filled - 150, "\(style)")
+            #expect(source.log == ["resized \(filled)", "resized \(filled - 150)"], "\(style)")
         }
     }
 
@@ -920,6 +929,43 @@ struct TableAppKitAPITests {
         source.heightsAsked = 0
         outline.noteHeightOfRows(withIndexesChanged: [5_000])
         #expect(source.heightsAsked == 1)
+    }
+
+    /// The selection is drawn as macOS 15 draws it, in the colors measured there: in the inset style a rounded
+    /// rectangle 10 points in from the sides, blue while the outline has the focus of the key window, gray otherwise.
+    @Test func theSelectionIsDrawnAsOnTheMac() {
+        let source = TreeSource(sampleTree())
+        let outline = makeOutline(source)
+        let scrollView = NSScrollView(frame: NSRect(x: 0, y: 0, width: 250, height: 150))
+        scrollView.documentView = outline
+        let window = clickWindow(scrollView)
+        defer { window.close() }
+        scrollView.frame = NSRect(x: 0, y: 0, width: 250, height: 150)
+        layout(scrollView)
+        #expect(outline.frame.width == 250)
+        outline.selectRowIndexes([1], byExtendingSelection: false)
+        func pixel(_ x: Int, _ y: Int, key: Bool) -> [Int] {
+            window.isKeyWindow = key
+            window.makeFirstResponder(outline)
+            let target = SoftwarePixelBufferRenderTarget(width: 250, height: 150)
+            target.beginDraw()
+            target.clear(color: CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+            scrollView.display(NSRect(x: 0, y: 0, width: 250, height: 150), in: target)
+            _ = target.endDraw()
+            let value = target.pixels[y * target.width + x]
+            return [Int((value >> 16) & 0xFF), Int((value >> 8) & 0xFF), Int(value & 0xFF)]
+        }
+        func near(_ value: [Int], _ expected: [Int]) -> Bool { zip(value, expected).allSatisfy { abs($0 - $1) <= 1 } }
+        // Row 1 spans 34 to 58 from the top.
+        #expect(near(pixel(125, 46, key: true), [53, 122, 225]))
+        #expect(near(pixel(125, 46, key: false), [227, 227, 227]))
+        #expect(!near(pixel(5, 46, key: true), [53, 122, 225]))
+        #expect(!near(pixel(245, 46, key: true), [53, 122, 225]))
+        #expect(!near(pixel(10, 34, key: true), [53, 122, 225]))
+        #expect(!near(pixel(125, 22, key: true), [53, 122, 225]))
+        let row = outline.rowView(atRow: 1, makeIfNecessary: false)
+        #expect(row?.isEmphasized == true)
+        #expect((row?.view(atColumn: 0) as? NSTableCellView)?.backgroundStyle == .emphasized)
     }
 
 }
