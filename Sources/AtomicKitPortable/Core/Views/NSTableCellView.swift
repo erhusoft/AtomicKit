@@ -1,39 +1,44 @@
 #if !canImport(AppKit)
 import Foundation
 
-/// A view used to present a cell in a table.
-///
-/// - Note: Pending in AtomicKit: Stores its text field outlet.
-open class NSTableCellView: NSView {
-    private weak var pendingTextField: NSTextField?
+extension NSView {
+    /// How what a view shows stands out from what is behind it (`AppKit.NSView.BackgroundStyle`): a cell of a
+    /// selected row in the focus shows `.emphasized`.
+    public enum BackgroundStyle: Int, Sendable {
+        case normal = 0
+        case emphasized = 1
+        case raised = 2
+        case lowered = 3
+    }
+}
 
-    /// The text field displaying the cell label.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var textField: NSTextField? {
-        get {
-            AtomicKitPending.note("NSTableCellView.textField")
-            return pendingTextField
-        }
-        set {
-            AtomicKitPending.note("NSTableCellView.textField")
-            pendingTextField = newValue
-        }
+/// A view used to present a cell in a table (`AppKit.NSTableCellView`).
+///
+/// It places nothing by itself: its text field and image view go where their frames or constraints put them. The
+/// table tells it how its row stands out.
+open class NSTableCellView: NSView {
+    /// The text field displaying the cell label (`AppKit.NSTableCellView.textField`).
+    open weak var textField: NSTextField?
+
+    /// The image view of the cell (`AppKit.NSTableCellView.imageView`).
+    open weak var imageView: NSImageView?
+
+    /// The value the cell shows (`AppKit.NSTableCellView.objectValue`).
+    open var objectValue: Any?
+
+    /// How the cell stands out from its row (`AppKit.NSTableCellView.backgroundStyle`): `.emphasized` in a
+    /// selected row that has the focus, `.normal` otherwise.
+    open var backgroundStyle: NSView.BackgroundStyle = .normal {
+        didSet { if backgroundStyle != oldValue { needsDisplay = true } }
     }
 
-    /// Creates the view at the given frame.
-    ///
-    /// - Note: Pending in AtomicKit: Initializes an empty view configuration.
+    /// Creates the view at the given frame (`AppKit.NSTableCellView.init(frame:)`).
     public override init(frame frameRect: NSRect) {
-        AtomicKitPending.note("NSTableCellView.init(frame:)")
         super.init(frame: frameRect)
     }
 
     /// Creates a view with a zero frame.
-    ///
-    /// - Note: Pending in AtomicKit: Initializes an empty view configuration.
     public convenience init() {
-        AtomicKitPending.note("NSTableCellView.init()")
         self.init(frame: .zero)
     }
 }

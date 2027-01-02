@@ -2,66 +2,81 @@
 import Foundation
 import AtomicGraphics
 
-/// Describes a column displayed by a table.
-///
-/// - Note: Pending in AtomicKit: Stores column metadata.
+/// Describes a column displayed by a table (`AppKit.NSTableColumn`).
 @MainActor
 open class NSTableColumn: NSObject {
-    private var pendingIdentifier: NSUserInterfaceItemIdentifier = NSUserInterfaceItemIdentifier("")
-
-    /// The stable identifier of the column.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var identifier: NSUserInterfaceItemIdentifier {
-        get {
-            AtomicKitPending.note("NSTableColumn.identifier")
-            return pendingIdentifier
-        }
-        set {
-            AtomicKitPending.note("NSTableColumn.identifier")
-            pendingIdentifier = newValue
-        }
+    /// How a column may change width (`AppKit.NSTableColumn.ResizingOptions`).
+    public struct ResizingOptions: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        /// The table changes its width when it changes its own.
+        public static let autoresizingMask = ResizingOptions(rawValue: 1)
+        /// The user may drag its edge.
+        public static let userResizingMask = ResizingOptions(rawValue: 2)
     }
 
-    private var pendingTitle: String = ""
+    /// The stable identifier of the column (`AppKit.NSTableColumn.identifier`).
+    open var identifier: NSUserInterfaceItemIdentifier
 
-    /// The text displayed in the column header.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
-    open var title: String {
-        get {
-            AtomicKitPending.note("NSTableColumn.title")
-            return pendingTitle
-        }
-        set {
-            AtomicKitPending.note("NSTableColumn.title")
-            pendingTitle = newValue
-        }
-    }
+    /// The text displayed in the column header (`AppKit.NSTableColumn.title`).
+    open var title: String = ""
 
-    private var pendingWidth: AtomicGraphics.CGFloat = 0
+    /// The table the column belongs to (`AppKit.NSTableColumn.tableView`).
+    open internal(set) weak var tableView: NSTableView?
 
-    /// The width of the column.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the assigned value for later reads.
+    /// The width of the column, between its minimum and maximum (`AppKit.NSTableColumn.width`). Changing it places
+    /// the cells of the table again.
     open var width: AtomicGraphics.CGFloat {
-        get {
-            AtomicKitPending.note("NSTableColumn.width")
-            return pendingWidth
-        }
+        get { storedWidth }
         set {
-            AtomicKitPending.note("NSTableColumn.width")
-            pendingWidth = newValue
+            let clamped = min(max(newValue, minWidth), maxWidth)
+            guard clamped != storedWidth else { return }
+            storedWidth = clamped
+            tableView?.columnDidResize(self)
         }
     }
 
-    /// Creates a table column with an identifier.
-    ///
-    /// - Note: Pending in AtomicKit: Stores the identifier.
+    private var storedWidth: AtomicGraphics.CGFloat = 100
+
+    /// The least width of the column (`AppKit.NSTableColumn.minWidth`).
+    open var minWidth: AtomicGraphics.CGFloat = 10 {
+        didSet { if storedWidth < minWidth { width = minWidth } }
+    }
+
+    /// The greatest width of the column (`AppKit.NSTableColumn.maxWidth`).
+    open var maxWidth: AtomicGraphics.CGFloat = .greatestFiniteMagnitude {
+        didSet { if storedWidth > maxWidth { width = maxWidth } }
+    }
+
+    /// How the column may change width (`AppKit.NSTableColumn.resizingMask`).
+    open var resizingMask: NSTableColumn.ResizingOptions = [.autoresizingMask, .userResizingMask]
+
+    /// Whether the column is left out of the table (`AppKit.NSTableColumn.isHidden`).
+    open var isHidden: Bool = false {
+        didSet {
+            guard isHidden != oldValue else { return }
+            tableView?.columnsDidChange()
+        }
+    }
+
+    /// Whether the cells of the column may be edited (`AppKit.NSTableColumn.isEditable`).
+    open var isEditable: Bool = true
+
+    /// The text shown when the pointer rests on the header (`AppKit.NSTableColumn.headerToolTip`).
+    open var headerToolTip: String?
+
+    /// Creates a table column with an identifier (`AppKit.NSTableColumn.init(identifier:)`).
     public init(identifier: NSUserInterfaceItemIdentifier) {
-        AtomicKitPending.note("NSTableColumn.init(identifier:)")
-        pendingIdentifier = identifier
+        self.identifier = identifier
         super.init()
+    }
+
+    /// The table changes the width as the table changes its own: within the limits, telling whoever listens.
+    func setWidthFromTable(_ newWidth: AtomicGraphics.CGFloat) {
+        let clamped = min(max(newWidth, minWidth), maxWidth)
+        guard clamped != storedWidth else { return }
+        storedWidth = clamped
+        tableView?.postColumnDidResize(self)
     }
 }
 #endif
