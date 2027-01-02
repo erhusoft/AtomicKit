@@ -46,6 +46,11 @@ extension NSWindow {
         case .leftMouseDragged, .leftMouseUp:
             view = mouseActionView ?? root
             if event.type == .leftMouseUp { mouseActionView = nil }
+        case .scrollWheel:
+            // The wheel scrolls the scroll view under the pointer, as on the Mac; without one, the content hears it.
+            var hit: NSView? = root.actionHitView(at: root.actionLocation(fromWindow: event.locationInWindow))
+            while let candidate = hit, !(candidate is NSScrollView) { hit = candidate.superview }
+            return hit ?? root
         default:
             return root
         }
