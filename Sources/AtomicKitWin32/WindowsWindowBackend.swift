@@ -127,7 +127,8 @@ package final class Win32WindowBackend: WindowBackend {
 /// holds it without knowing what it is (`NSWindow.platformState`), so it lives and dies with the window.
 @MainActor
 package final class Win32WindowState {
-    var hwnd: HWND?
+    // Read by the deinit, which may run on any thread; written only on the main actor.
+    nonisolated(unsafe) var hwnd: HWND?
     var wasMiniaturized = false
     weak var popover: NSPopover?
     var popoverBubble: WindowsPopoverBubble?
@@ -147,11 +148,19 @@ package final class Win32WindowState {
     /// The Win32 window keeps an unretained pointer to its NSWindow in `GWLP_USERDATA`. If the NSWindow goes away
     /// without `close()`, the window would outlive it with a dangling pointer, and the next message it gets (for
     /// example the activation Windows sends when another window is destroyed) would crash. Clearing the pointer first
-    /// makes `WM_DESTROY` take the plain `DefWindowProcW` path.
-    isolated deinit {
-        if let hwnd {
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0)
+    /// makes every later message, `WM_DESTROY` included, take the plain `DefWindowProcW` path.
+    ///
+    /// Not isolated: an isolated deinit reached off the main actor is only queued, and until it runs the window
+    /// points at freed memory. So the pointer goes at once, on whatever thread lets go of the window. Only the thread
+    /// that made the window may destroy it; from another one it is asked to close, which `DefWindowProcW` turns into
+    /// `DestroyWindow` on its own thread.
+    deinit {
+        guard let hwnd else { return }
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0)
+        if GetWindowThreadProcessId(hwnd, nil) == GetCurrentThreadId() {
             DestroyWindow(hwnd)
+        } else {
+            PostMessageW(hwnd, UINT(WM_CLOSE), 0, 0)
         }
     }
 }
