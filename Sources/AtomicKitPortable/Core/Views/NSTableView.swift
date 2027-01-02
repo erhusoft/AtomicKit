@@ -72,7 +72,9 @@ open class NSTableView: NSControl {
     weak var delegateStorage: AnyObject?
     weak var dataSourceStorage: AnyObject?
 
-    /// The delegate supplying table presentation and selection callbacks (`AppKit.NSTableView.delegate`).
+    /// The delegate supplying table presentation and selection callbacks (`AppKit.NSTableView.delegate`). An outline
+    /// has its own, which is the one its name finds there.
+    @_disfavoredOverload
     open var delegate: (any NSTableViewDelegate)? {
         get { delegateStorage as? any NSTableViewDelegate }
         set {
@@ -81,7 +83,9 @@ open class NSTableView: NSControl {
         }
     }
 
-    /// The source of the table rows (`AppKit.NSTableView.dataSource`).
+    /// The source of the table rows (`AppKit.NSTableView.dataSource`). An outline has its own, which is the one its
+    /// name finds there.
+    @_disfavoredOverload
     open var dataSource: (any NSTableViewDataSource)? {
         get { dataSourceStorage as? any NSTableViewDataSource }
         set {
@@ -110,12 +114,14 @@ open class NSTableView: NSControl {
         didSet { autosaveNameDidChange() }
     }
 
-    /// The appearance of the table (`AppKit.NSTableView.style`). The source list style takes a narrower spacing
-    /// between cells and its own highlight, as AppKit does.
+    /// The appearance of the table (`AppKit.NSTableView.style`). The source list style takes its own highlight; in an
+    /// outline it also takes a narrower spacing between cells, as AppKit does.
     open var style: NSTableView.Style = .automatic {
         didSet {
             guard style != oldValue else { return }
-            intercellSpacing = style == .sourceList ? NSSize(width: 3, height: 0) : NSSize(width: 17, height: 0)
+            if self is NSOutlineView {
+                intercellSpacing = style == .sourceList ? NSSize(width: 3, height: 0) : NSSize(width: 17, height: 0)
+            }
             selectionHighlightStyle = style == .sourceList ? .sourceList : .regular
             geometryDidChange()
         }
@@ -194,7 +200,9 @@ open class NSTableView: NSControl {
         max(0, dataSource?.numberOfRows(in: self) ?? 0)
     }
 
+    /// A new delegate gives the views and heights again.
     func delegateDidChange() {
+        removeAllRowViews(telling: false)
         heights.invalidateAll()
         geometryDidChange()
     }
@@ -203,18 +211,16 @@ open class NSTableView: NSControl {
         reloadData()
     }
 
-    /// Requeries the data source and the delegate, and shows the rows again (`AppKit.NSTableView.reloadData()`). The
-    /// selection stays where there are still rows.
+    /// Requeries the data source and the delegate, and shows the rows again (`AppKit.NSTableView.reloadData()`).
+    /// The selection goes, without a word, as in AppKit's tables of views.
     open func reloadData() {
         removeAllRowViews()
         rowCountCache = nil
         heights.invalidateAll()
+        selectedIndexes = []
+        lastSelectedRow = -1
+        selectionAnchor = -1
         let count = numberOfRows
-        let kept = selectedIndexes.filteredIndexSet { $0 < count }
-        if kept != selectedIndexes {
-            selectedIndexes = kept
-            if !kept.contains(lastSelectedRow) { lastSelectedRow = kept.first ?? -1 }
-        }
         hiddenRows = hiddenRows.filteredIndexSet { $0 < count }
         tile()
         needsLayout = true
@@ -394,6 +400,8 @@ open class NSTableView: NSControl {
 
     /// The margin above the first row and below the last: the inset style leaves one.
     var verticalInset: AtomicGraphics.CGFloat { effectiveStyle == .inset ? 10 : 0 }
+    /// The margin below the rows: the source list style leaves one.
+    var bottomInset: AtomicGraphics.CGFloat { effectiveStyle == .sourceList ? 10 : 0 }
     /// Where the first column starts: the inset and source list styles leave a margin at the sides.
     var horizontalInset: AtomicGraphics.CGFloat { effectiveStyle == .inset || effectiveStyle == .sourceList ? 10 : 0 }
     /// What a column takes beyond its width: the spacing in the plain style, a fixed padding in the others.
@@ -530,11 +538,12 @@ open class NSTableView: NSControl {
     /// viewport. When the viewport changes width after the first time, the columns follow it by
     /// `columnAutoresizingStyle`.
     open func tile() {
-        var size = NSSize(width: columnsWidth, height: 2 * verticalInset + totalRowsHeight)
+        var size = NSSize(width: columnsWidth, height: verticalInset + totalRowsHeight + bottomInset)
         if let clipView = superview as? NSClipView {
             let viewport = clipView.frame.width
             if let lastViewportWidth, lastViewportWidth != viewport {
                 autoresizeColumns(fromWidth: frame.width, toWidth: viewport)
+                needsLayout = true
             }
             lastViewportWidth = viewport
             size.width = max(viewport, columnsWidth)
@@ -698,8 +707,8 @@ open class NSTableView: NSControl {
     }
 
     /// Takes a row view out of the table: its cells wait for reuse, and the delegate hears it.
-    private func retire(_ rowView: NSTableRowView, row: Int) {
-        delegateDidRemove(rowView, forRow: row)
+    private func retire(_ rowView: NSTableRowView, row: Int, telling: Bool = true) {
+        if telling { delegateDidRemove(rowView, forRow: row) }
         for cell in rowView.cellViews {
             guard let cell else { continue }
             if let identifier = cell.identifier {
@@ -716,9 +725,10 @@ open class NSTableView: NSControl {
         }
     }
 
-    func removeAllRowViews() {
+    /// Takes away every row view; `telling` says whether the delegate hears of it, which a new one does not.
+    func removeAllRowViews(telling: Bool = true) {
         for row in rowViews.keys.sorted() {
-            if let view = rowViews.removeValue(forKey: row) { retire(view, row: row) }
+            if let view = rowViews.removeValue(forKey: row) { retire(view, row: row, telling: telling) }
         }
     }
 
@@ -787,7 +797,9 @@ open class NSTableView: NSControl {
     }
 
     open override func draw(_ dirtyRect: NSRect) {
-        // The key window may have changed since the rows were told: they learn it before they are drawn.
+        // The rows that show may have changed since the last layout, as when the clip view scrolled: they are placed
+        // before they are drawn, which happens right after this. The key window may have changed too.
+        updateVisibleRows()
         rowAppearanceDidChange()
         drawBackground(inClipRect: bounds)
     }

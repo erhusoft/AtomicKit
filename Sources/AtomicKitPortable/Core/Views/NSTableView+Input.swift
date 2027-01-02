@@ -90,32 +90,38 @@ extension NSTableView {
         } else if click.count < 2 {
             if let onAction { onAction(self) } else { sendAction(action, to: target) }
         }
+        // The clicked row holds while the action runs, as in AppKit.
+        clickedRow = -1
+        clickedColumn = -1
         return true
     }
 
     /// The arrows move the selection, as on the Mac: Down to the next row, Up to the one before; with none selected,
     /// Down goes to the first row and Up to the last. With Shift, when several may be selected, the rows from the
-    /// anchor follow. Other keys go up the responder chain.
+    /// anchor follow; when only one may, Shift changes nothing. The table tells while the selection changes, then
+    /// that it changed. Other keys go up the responder chain.
     /// Returns false for the keys the table does not answer.
     func handleKeyDown(_ event: NSEvent) -> Bool {
         guard let key = NSTableView.arrowKey(of: event), key == .up || key == .down else { return false }
         let count = numberOfRows
         guard count > 0 else { return true }
         let step = key == .down ? 1 : -1
-        if event.modifierFlags.contains(.shift) {
-            guard allowsMultipleSelection, selectedRow >= 0 else { return true }
+        if event.modifierFlags.contains(.shift), allowsMultipleSelection {
+            guard selectedRow >= 0 else { return true }
             let anchor = selectionAnchor >= 0 ? selectionAnchor : selectedRow
             let target = selectedRow + step
             guard target >= 0, target < count else { return true }
             lastSelectedRow = target
-            setSelection(IndexSet(integersIn: min(anchor, target)...max(anchor, target)))
+            setSelection(IndexSet(integersIn: min(anchor, target)...max(anchor, target)), notifyingWhileChanging: true)
             selectionAnchor = anchor
             scrollRowToVisible(target)
             return true
         }
         let target = selectedRow < 0 ? (key == .down ? 0 : count - 1) : selectedRow + step
         guard target >= 0, target < count else { return true }
-        selectRowIndexes(IndexSet(integer: target), byExtendingSelection: false)
+        lastSelectedRow = target
+        selectionAnchor = target
+        setSelection(IndexSet(integer: target), notifyingWhileChanging: true)
         scrollRowToVisible(target)
         return true
     }

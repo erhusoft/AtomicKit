@@ -235,6 +235,12 @@ open class NSOutlineView: NSTableView {
         visibleNodes = rows
         rowsCountedBelow = 0
         rowCountCache = rows.count
+        let deepest = rows.reduce(0) { max($0, $1.level) }
+        if deepest > deepestLevelShown {
+            let before = deepestLevelShown
+            deepestLevelShown = deepest
+            outlineColumnShowsDeeperLevels(by: deepest - before)
+        }
     }
 
     /// Adds to `rows` the children of `node`, and under each one that opens its own, expanding those that remember
@@ -243,7 +249,6 @@ open class NSOutlineView: NSTableView {
         for child in node.children {
             child.isVisible = true
             rows.append(child)
-            deepestLevelShown = max(deepestLevelShown, child.level)
             if expandAll || child.remembersExpanded || child.isExpanded {
                 child.isExpanded = false
                 if isExpandableNode(child), openNode(child, notify: notify) {
@@ -318,6 +323,7 @@ open class NSOutlineView: NSTableView {
     private func outlineColumnShowsDeeperLevels(by levels: Int) {
         guard autoresizesOutlineColumn, effectiveStyle != .sourceList, let column = outlineTableColumn else { return }
         column.setWidthFromTable(column.width + AtomicGraphics.CGFloat(levels) * indentationPerLevel)
+        geometryDidChange()
     }
 
     // MARK: Rows
@@ -336,9 +342,6 @@ open class NSOutlineView: NSTableView {
             visibleNodes = []
             rowsAreBuilt = false
         }
-        selectedIndexes = []
-        lastSelectedRow = -1
-        selectionAnchor = -1
         super.reloadData()
     }
 
@@ -416,12 +419,14 @@ open class NSOutlineView: NSTableView {
     }
 
     /// Shows the children of an item, and with `expandChildren` those of all its descendants
-    /// (`AppKit.NSOutlineView.expandItem(_:expandChildren:)`). `nil` stands for the top items. An item that does not
-    /// show, or cannot expand, stays as it is.
+    /// (`AppKit.NSOutlineView.expandItem(_:expandChildren:)`). `nil` stands for the root, which always shows its
+    /// children: with `expandChildren` every item opens, without it nothing changes, as in AppKit. An item that does
+    /// not show, or cannot expand, stays as it is.
     open func expandItem(_ item: Any?, expandChildren: Bool) {
         ensureRows()
         if item == nil || NSOutlineView.unwrapped(item as Any) == nil {
-            for child in root.children { expand(child, children: expandChildren) }
+            guard expandChildren else { return }
+            for child in root.children { expand(child, children: true) }
         } else if let node = node(for: item) {
             expand(node, children: expandChildren)
         }
@@ -749,7 +754,9 @@ open class NSOutlineView: NSTableView {
             collapseItem(item, collapseChildren: withChildren)
         } else if let parent = parent(forItem: item) {
             let row = row(forItem: parent)
-            selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+            lastSelectedRow = row
+            selectionAnchor = row
+            setSelection(IndexSet(integer: row), notifyingWhileChanging: true)
             scrollRowToVisible(row)
         }
     }
