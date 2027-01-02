@@ -43,6 +43,17 @@ extension NSWindow {
             view = root.actionHitView(at: root.actionLocation(fromWindow: event.locationInWindow))
             mouseActionView = view
             if view.acceptsFirstResponder { makeFirstResponder(view) }
+        case .rightMouseDown:
+            // The deepest view under the click hears it, as in AppKit, unless the nearest view that holds it takes
+            // those clicks, as a table does over its rows.
+            let hit = root.actionHitView(at: root.actionLocation(fromWindow: event.locationInWindow))
+            var holder = hit.superview
+            while let candidate = holder {
+                if candidate.takesRightMouseDownOfSubviews { return candidate }
+                if candidate === root { break }
+                holder = candidate.superview
+            }
+            return hit
         case .leftMouseDragged, .leftMouseUp:
             view = mouseActionView ?? root
             if event.type == .leftMouseUp { mouseActionView = nil }
@@ -62,6 +73,18 @@ extension NSWindow {
             }
         }
         return view
+    }
+
+    /// Shows the menu the view under a click with Control gives for it, as AppKit does, and says whether there was
+    /// one. The view is the one a click with the right button would go to.
+    func showContextMenu(for event: NSEvent, root: NSView) -> Bool {
+        let rightClick = NSEvent(type: .rightMouseDown, location: event.locationInWindow)
+        let view = actionEventView(for: rightClick, root: root)
+        let local = event.relocated(to: view.actionLocation(fromWindow: event.locationInWindow))
+        local.window = self
+        guard let menu = view.menu(for: local) else { return false }
+        NSMenu.popUpContextMenu(menu, with: local, for: view)
+        return true
     }
 }
 #endif

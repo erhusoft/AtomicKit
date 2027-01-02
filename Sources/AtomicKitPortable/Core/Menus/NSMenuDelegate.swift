@@ -11,6 +11,12 @@ public protocol NSMenuDelegate: AnyObject {
     ///
     /// - Note: Pending in AtomicKit: The native menu backend is responsible for highlight notifications.
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?)
+
+    /// The menu is about to be shown (`AppKit.NSMenuDelegate.menuWillOpen(_:)`).
+    func menuWillOpen(_ menu: NSMenu)
+
+    /// The menu was closed (`AppKit.NSMenuDelegate.menuDidClose(_:)`).
+    func menuDidClose(_ menu: NSMenu)
 }
 
 extension NSMenuDelegate {
@@ -19,5 +25,11 @@ extension NSMenuDelegate {
 
     /// Notifies the delegate before an item is highlighted.
     public func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {}
+
+    /// The menu is about to be shown.
+    public func menuWillOpen(_ menu: NSMenu) {}
+
+    /// The menu was closed.
+    public func menuDidClose(_ menu: NSMenu) {}
 }
 #endif

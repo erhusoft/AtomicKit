@@ -709,6 +709,34 @@ open class NSView: NSResponder {
 
     /// How far the last baseline of the view is above its bottom (`AppKit.NSView.lastBaselineOffsetFromBottom`).
     open var lastBaselineOffsetFromBottom: AtomicGraphics.CGFloat { 0 }
+
+    // MARK: Context menus
+
+    /// The menu to show for a click with the right button, or with Control, here (`AppKit.NSView.menu(for:)`): the
+    /// view's own menu.
+    open func menu(for event: NSEvent) -> NSMenu? { menu }
+
+    /// The menu the view gave is about to be shown (`AppKit.NSView.willOpenMenu(_:with:)`).
+    open func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {}
+
+    /// The menu the view gave was closed (`AppKit.NSView.didCloseMenu(_:with:)`).
+    open func didCloseMenu(_ menu: NSMenu, with event: NSEvent?) {}
+
+    /// Shows the menu the view gives for the click, as AppKit does, or passes the click to the view that holds this
+    /// one, at the same place in its coordinates (`AppKit.NSView.rightMouseDown(with:)`).
+    open override func rightMouseDown(with event: NSEvent) {
+        if let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        } else if let superview, nextResponder === superview {
+            superview.rightMouseDown(with: event.relocated(to: superview.convert(event.locationInWindow, from: self)))
+        } else {
+            super.rightMouseDown(with: event)
+        }
+    }
+
+    /// Whether clicks with the right button over the views it holds come to this view, as a table takes those over
+    /// its rows.
+    var takesRightMouseDownOfSubviews: Bool { false }
     #endif
 }
 

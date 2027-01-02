@@ -49,4 +49,17 @@ extension NSView {
         return self
     }
 }
+
+extension NSEvent {
+    /// The same event at another place, for the view it is passed to.
+    package func relocated(to location: NSPoint) -> NSEvent {
+        let moved = NSEvent(type: type, location: location, modifierFlags: modifierFlags, timestamp: timestamp,
+                            windowNumber: windowNumber, characters: characters,
+                            charactersIgnoringModifiers: charactersIgnoringModifiers, keyCode: keyCode, deltaX: deltaX,
+                            deltaY: deltaY, clickCount: clickCount)
+        moved.isARepeat = isARepeat
+        moved.window = window
+        return moved
+    }
+}
 #endif

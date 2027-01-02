@@ -434,6 +434,21 @@ open class NSMenu: @unchecked Sendable {
 
     /// Whether the menu determines which commands are enabled before presenting them.
     public var autoenablesItems = true
+
+    /// The view the menu is being shown for, while it is brought up to date; the items are checked against its
+    /// responder chain.
+    weak var contextViewForUpdate: NSView?
+
+    /// Whether the delegate was already asked to fill the menu for the showing that is starting, as a context menu
+    /// asks it before it tells the menu will open.
+    var delegateWasAskedToUpdate = false
+
+    /// Enables or disables the items by their actions and the responder chain (`AppKit.NSMenu.update()`). As in
+    /// AppKit it does not ask the delegate; a subclass may override it to rebuild its items.
+    @MainActor
+    open func update() {
+        update(contextView: contextViewForUpdate)
+    }
     #endif
 
     public init(title: String = "") {

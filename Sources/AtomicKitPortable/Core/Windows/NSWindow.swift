@@ -910,6 +910,11 @@ open class NSWindow: NSResponder {
         guard let contentView else { return }
         #endif
         #if os(Windows)
+        // A click with Control asks the view under it for its menu, as in AppKit; without one it is a click.
+        if event.type == .leftMouseDown, event.modifierFlags.contains(.control),
+           showContextMenu(for: event, root: contentView) {
+            return
+        }
         let eventView = actionEventView(for: event, root: contentView)
         let localPoint = eventView.actionLocation(fromWindow: event.locationInWindow)
         #else

@@ -188,6 +188,19 @@ open class NSTableView: NSControl {
     open override var acceptsFirstResponder: Bool { true }
     open override var isFlipped: Bool { true }
 
+    /// The table takes the clicks with the right button over its rows and their cells, as in AppKit, where a cell
+    /// view's own menu is not asked.
+    override var takesRightMouseDownOfSubviews: Bool { true }
+
+    /// The clicked row and column become those under the click, or -1, and the table gives its menu, even for a click
+    /// below the rows (`AppKit.NSTableView.menu(for:)`). They stay after the menu closes, as in AppKit.
+    open override func menu(for event: NSEvent) -> NSMenu? {
+        let point = event.locationInWindow
+        clickedRow = row(at: point)
+        clickedColumn = column(at: point)
+        return super.menu(for: event)
+    }
+
     // MARK: Rows
 
     var rowCountCache: Int?

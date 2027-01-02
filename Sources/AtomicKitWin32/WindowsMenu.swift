@@ -316,7 +316,7 @@ extension NSMenu {
     /// Prepares this menu just before the backend presents it.
     @MainActor
     func windowsItems(contextView: NSView) -> [WindowsMenuItem] {
-        update(contextView: contextView)
+        prepareToOpen(contextView: contextView)
         return items.map { item in
             if item.isSeparatorItem { return .separator }
             var entry = WindowsMenuItem(title: item.title) { [weak self, weak item, weak contextView] in

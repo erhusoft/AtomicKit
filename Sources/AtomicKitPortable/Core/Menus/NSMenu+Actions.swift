@@ -2,15 +2,34 @@
 import Foundation
 
 extension NSMenu {
-    /// Updates the menu's items using the current responder chain.
+    /// Gets the menu ready to be shown for `contextView`: the delegate fills it, unless it already did for this
+    /// showing, and `update()` enables its items.
     @MainActor
-    public func update() {
-        update(contextView: nil)
+    package func prepareToOpen(contextView: NSView?) {
+        if !delegateWasAskedToUpdate { delegate?.menuNeedsUpdate(self) }
+        contextViewForUpdate = contextView
+        update()
+        contextViewForUpdate = nil
     }
 
+    /// Shows a menu for a view where an event happened, as a context menu (`AppKit.NSMenu.popUpContextMenu(_:with:for:)`).
+    /// As in AppKit, the delegate fills the menu, then hears it will open, the view hears it too, and after it closes
+    /// both hear that.
+    @MainActor
+    public class func popUpContextMenu(_ menu: NSMenu, with event: NSEvent, for view: NSView) {
+        menu.delegate?.menuNeedsUpdate(menu)
+        menu.delegateWasAskedToUpdate = true
+        defer { menu.delegateWasAskedToUpdate = false }
+        menu.delegate?.menuWillOpen(menu)
+        view.willOpenMenu(menu, with: event)
+        _ = menu.popUp(positioning: nil, at: event.locationInWindow, in: view)
+        menu.delegate?.menuDidClose(menu)
+        view.didCloseMenu(menu, with: event)
+    }
+
+    /// Enables the items by their actions, through the responder chain of `contextView`.
     @MainActor
     package func update(contextView: NSView?) {
-        delegate?.menuNeedsUpdate(self)
         guard autoenablesItems else { return }
         let candidates = NSApp.actionCandidates(contextView: contextView)
         for item in items {
@@ -39,7 +58,7 @@ extension NSMenu {
     @MainActor
     public func performKeyEquivalent(with event: NSEvent) -> Bool {
         guard event.type == .keyDown, let typed = event.charactersIgnoringModifiers?.lowercased(), !typed.isEmpty else { return false }
-        update()
+        prepareToOpen(contextView: nil)
         let relevant: NSEventModifierFlags = [.command, .shift, .option, .control]
         let held = event.modifierFlags.intersection(relevant)
         for item in items {
