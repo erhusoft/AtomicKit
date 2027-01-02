@@ -22,6 +22,9 @@ public protocol NSTableViewDelegate: AnyObject {
     /// Receives a notification while a click changes the selection.
     func tableViewSelectionIsChanging(_ notification: Notification)
 
+    /// Receives a notification when a column changed width.
+    func tableViewColumnDidResize(_ notification: Notification)
+
     /// A row view came into the table.
     func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int)
 
@@ -43,6 +46,8 @@ extension NSTableViewDelegate {
     public func tableViewSelectionDidChange(_ notification: Notification) {}
 
     public func tableViewSelectionIsChanging(_ notification: Notification) {}
+
+    public func tableViewColumnDidResize(_ notification: Notification) {}
 
     public func tableView(_ tableView: NSTableView, didAdd rowView: NSTableRowView, forRow row: Int) {}
 

@@ -516,8 +516,10 @@ open class NSTableView: NSControl {
 
     /// Tells that a column changed width; an outline tells its delegate too.
     func postColumnDidResize(_ column: NSTableColumn) {
-        NotificationCenter.default.post(name: NSTableView.columnDidResizeNotification, object: self,
+        let notification = Notification(name: NSTableView.columnDidResizeNotification, object: self,
                                         userInfo: ["NSTableColumn": column])
+        delegate?.tableViewColumnDidResize(notification)
+        NotificationCenter.default.post(notification)
     }
 
     /// Posted when a column changes width (`AppKit.NSTableView.columnDidResizeNotification`).
@@ -542,6 +544,8 @@ open class NSTableView: NSControl {
         if let clipView = superview as? NSClipView {
             let viewport = clipView.frame.width
             if let lastViewportWidth, lastViewportWidth != viewport {
+                // Noted first: a delegate that hears of the new widths may ask the table to place itself again.
+                self.lastViewportWidth = viewport
                 autoresizeColumns(fromWidth: frame.width, toWidth: viewport)
                 needsLayout = true
             }
