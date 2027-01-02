@@ -1,4 +1,4 @@
-import Foundation
+import class Foundation.NSCoder
 import Testing
 import AtomicGraphics
 @testable import AtomicKitPortable
